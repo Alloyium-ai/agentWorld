@@ -20,6 +20,9 @@ function world() {
 
 test('operator must configure a protected endpoint, remote plaintext and URL secrets are rejected', () => {
   assert.throws(() => new ChatPlanner({}));
+  assert.throws(() => new ChatPlanner({
+    LLM_URL: 'https://example.org/', LLM_MODEL: 'mock', LLM_MAX_TOKENS: '100000'
+  }));
   for (const url of ['http://example.org/', 'https://a:b@example.org/', 'https://example.org/?secret=1', 'file:///tmp/test']) {
     assert.throws(() => new ChatPlanner({ LLM_URL: url, LLM_MODEL: 'local' }));
   }
@@ -41,7 +44,8 @@ test('the completion client accepts only bounded valid strategies and refuses re
     if (requests === 4) return res.writeHead(429).end();
     const content = JSON.stringify(requests === 5 ? { ...strategy, priority: ['food', 'food', 'food'] } :
       requests === 6 ? { ...strategy, pace: 'teleport' } : strategy);
-    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    const message = requests === 8 ? { reasoning_content: content } : { content };
+    res.end(JSON.stringify({ choices: [{ message, finish_reason: requests === 7 ? 'length' : 'stop' }] }));
   });
   server.listen(0, '127.0.0.1');
   t.after(() => { server.close(); });
@@ -52,8 +56,8 @@ test('the completion client accepts only bounded valid strategies and refuses re
     LLM_URL: 'http://127.0.0.1:' + address.port + '/v1/chat/completions', LLM_MODEL: 'mock'
   });
   assert.deepEqual(await provider.plan(situation), strategy);
-  for (let i = 0; i < 5; i++) await assert.rejects(() => provider.plan(situation));
-  assert.equal(requests, 6);
+  for (let i = 0; i < 7; i++) await assert.rejects(() => provider.plan(situation));
+  assert.equal(requests, 8);
 });
 
 test('slow inference never blocks or repeats requests, active strategy changes targets and expires', async () => {

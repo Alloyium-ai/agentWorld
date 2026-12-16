@@ -44,7 +44,10 @@ async function completion(response: Response): Promise<Strategy> {
     await reader.cancel();
   }
   const result = JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)));
-  return parsePlan(result.choices[0].message.content);
+  const choice = result.choices[0];
+  if ((choice.finish_reason !== undefined && choice.finish_reason !== 'stop') ||
+      typeof choice.message?.content !== 'string') throw Error('Incomplete completion');
+  return parsePlan(choice.message.content);
 }
 
 // The operator sets the single inference endpoint. No field from a world or
@@ -53,6 +56,7 @@ export class ChatPlanner implements Planner {
   private endpoint: URL;
   private model: string;
   private keyFile?: string;
+  private tokenLimit: number;
 
   constructor(env: NodeJS.ProcessEnv) {
     const { LLM_URL, LLM_MODEL, LLM_KEY_FILE } = env;
@@ -62,6 +66,10 @@ export class ChatPlanner implements Planner {
         !(url.protocol === 'https:' || (url.protocol === 'http:' &&
           ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))) {
       throw Error('Use a trusted HTTPS or loopback completion endpoint without URL credentials');
+    }
+    this.tokenLimit = Number(env.LLM_MAX_TOKENS ?? 128);
+    if (!Number.isInteger(this.tokenLimit) || this.tokenLimit < 64 || this.tokenLimit > 512) {
+      throw Error('LLM_MAX_TOKENS must be an integer from 64 to 512');
     }
     this.endpoint = url;
     this.model = LLM_MODEL;
@@ -78,7 +86,7 @@ export class ChatPlanner implements Planner {
     const response = await fetch(this.endpoint, {
       method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({
-        model: this.model, stream: false, max_tokens: 128,
+        model: this.model, stream: false, max_tokens: this.tokenLimit,
         messages: [
           { role: 'system', content: instruction },
           { role: 'user', content: JSON.stringify(situation) }
