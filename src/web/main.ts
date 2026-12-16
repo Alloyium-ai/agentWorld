@@ -63,7 +63,7 @@ function frame(time: number) {
     scene.quality = graphics.quality;
     graphics.measure(time, latency);
     scene.render(state, selfId, controls.yaw, controls.pitch, dt);
-    display.draw(scene, state, player, terrain, controls.yaw, latency);
+    display.draw(scene, state, player, terrain, controls.yaw, latency, connection.saved);
   }
   requestAnimationFrame(frame);
 }

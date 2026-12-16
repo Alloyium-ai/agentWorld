@@ -15,11 +15,12 @@ Go to [the local world](http://127.0.0.1:3000/) or run `npm run bot` in another 
 | `PORT` | 3000 | Browser, HTTP discovery, health and WebSocket listener |
 | `HOST` | 127.0.0.1 | Interface to bind. A managed Cloud preview binds all interfaces when its preview host is set |
 | `BUS_PORT` | 14220 | Three consecutive local NATS client ports. The three cluster ports start at this value plus 10 |
+| `WORLD_SAVE` | unset | Use an initialized [save directory](saves.md) for durable local play |
 | `BOTS` | 2 | Number of autonomous peers from 0 to 12 |
 
 For two isolated development worlds on the same machine, choose disjoint port ranges. In a second terminal on a POSIX system run `PORT=3001 BUS_PORT=15420 BOTS=0 npm start`. Use the new port in the browser and agent URLs. Blocking an optional directory or stopping the first cluster does not affect the second.
 
-`GET /health` returns HTTP 200 while recent signed views are available and 503 on startup or lost confirmation. Check that the reported tick advances. The launcher creates ephemeral broker configuration, private keys and logs under a private `.runtime/` folder. Ctrl+C stops the group and removes its temporary files. A restart generates a fresh descriptor. Rebuild after changing browser sources.
+`GET /health` returns HTTP 200 while recent signed views are available and 503 on startup or lost confirmation. Check that the reported tick advances. The launcher creates ephemeral broker configuration and logs under a private `.runtime/` folder. Ctrl+C stops the group and removes its temporary files. The default temporary mode also stores keys there and generates a new descriptor at restart. Saved mode preserves the descriptor, keys and player progress outside that folder. Rebuild after changing browser sources.
 
 ## Restricted container
 
@@ -39,7 +40,7 @@ For an isolated cluster pilot, publish through an approved private registry, ver
 
 ## Multiple operators or gateways
 
-This path uses an **existing private, authenticated, three-node JetStream cluster** with a replication factor of three. Consult the [NATS clustering guide](https://docs.nats.io/running-a-nats-service/configuration/clustering/jetstream_clustering). Use a dedicated cluster or isolated account, encrypted private links, least-privilege credentials and access control on broker and route ports. No broker port belongs on the public internet. Keep runtime secrets outside Git.
+Use version 1.1 for this path. Version 1.2 requires the local launcher. This path uses an **existing private, authenticated, three-node JetStream cluster** with a replication factor of three. Consult the [NATS clustering guide](https://docs.nats.io/running-a-nats-service/configuration/clustering/jetstream_clustering). Use a dedicated cluster or isolated account, encrypted private links, least-privilege credentials and access control on broker and route ports. No broker port belongs on the public internet. Keep runtime secrets outside Git.
 
 1. Each operator clones the same release. Each generates an Ed25519 key on their own machine. The command prints only the public key. Use a unique path per validator and keep the PEM file private.
 
@@ -73,6 +74,6 @@ The live pilot admits guests and shares the full scene with all players. Use a c
 
 ## Recovery and limits
 
-The replicated input log is **in memory** and bounded by 36,000 entries or 32 MiB, whichever fills first. Existing consumers continue as older entries roll off. A fresh replica can replay from genesis only while sequence 1 remains. It refuses to sign across a gap. The pilot has no persistent checkpoints, key rotation or automated gateway migration. Do not reuse an epoch after losing its history. Start a new world and notify players of the new fingerprint.
+The replicated input log is **in memory** and bounded by 36,000 entries or 32 MiB, whichever fills first. Existing consumers continue as older entries roll off. A fresh replica can replay from genesis only while sequence 1 remains. It refuses to sign across a gap. The [saved launcher](saves.md) recovers the last verified checkpoint in a new stream. Other deployments have no persistent recovery. Key rotation and automated gateway migration remain open. Do not reuse an epoch after losing its history. Start a new world and notify players of the new fingerprint.
 
 Run `npm run test:live` for an isolated cluster on loopback ports 3188, 15290–15292 and 15300–15302. Set `TEST_PORT` and `TEST_BUS_PORT` to move it. The test stops the elected stream leader and one simulation process, verifies progress and then removes another signer. It terminates only child processes of its own launcher. For a repeatable load experiment, start a separate world with `BOTS=0`, join it in one browser and run `node scripts/load.ts http://127.0.0.1:3000 600`. Seven agent clients then play for ten minutes after a ten-second warm-up.

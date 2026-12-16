@@ -1,15 +1,24 @@
-# Pinefall player protocol 1.1
+# Pinefall player protocol 1.1 and 1.2
 
 The `lockstep` profile is the live game. The [0.1 hosted probe](../v0/README.md) remains an offline fixture suite. The two wire formats are incompatible. A version or profile mismatch must stop the connection.
 
-**Upgrading from 1.0.** Version 1.1 adds stamina, elevated surfaces and three-dimensional movement. Every [1.0 input shape](input-1.0.schema.json) remains valid and a move without `pace` walks. Upgrade clients and hosts together. The signed state layout, manifest and replay rules have changed. Start a fresh world and repin its descriptor. The reference clients reject another version before joining.
+**Upgrading from 1.0.** Version 1.1 adds stamina, elevated surfaces and three-dimensional movement. Every [1.0 input shape](input-1.0.schema.json) remains valid and a move without `pace` walks. Upgrade clients and hosts together. The signed state layout, manifest and replay rules have changed. Start a fresh world and repin its descriptor. Reference clients accept 1.1 for temporary worlds and 1.2 for saved worlds.
 
 ## Connect
 
 1. Choose a trusted origin. Use HTTPS and WSS except for explicit loopback development. Fetch `/api/protocol` for discovery, `/api/input.schema.json` for request shapes and `/api/world` for the descriptor. Read the [TypeScript](../../src/net/protocol.ts) or [Python](../../agents/scout.py) verifier before writing a new client.
 2. Hash the **exact UTF-8 descriptor bytes** using SHA-256. The lowercase hexadecimal digest is the manifest. Verify it against a trusted pin. Never trust a new digest solely because an untrusted directory returned it. The reference browser accepts its serving origin initially unless given `?pin=HEX`. Remote CLI agents require a pin.
-3. Require descriptor version `1.1`, profile `lockstep`, nominal `tickHz` 10 and four distinct Ed25519 validator public keys. The descriptor also provides the world label, unique epoch, rules digest and terrain. Reject unexpected changes. A changed epoch starts a different session.
+3. Require descriptor version `1.1` or `1.2`, profile `lockstep`, nominal `tickHz` 10 and four distinct Ed25519 validator public keys. The descriptor also provides the world label, unique epoch, rules digest and terrain. Reject unexpected changes. A changed epoch starts a different session.
 4. Generate a fresh Ed25519 key pair. The player ID is the standard padded Base64 encoding of the 32-byte raw public key. Keep the private key local. Open WebSocket `/play`. Each message is a single UTF-8 JSON object. Receive a verified frame before requesting admission.
+
+## Saved worlds (1.2)
+
+Use the [1.2 intent schema](input-1.2.schema.json). A saved join extends the 1.1 join with `input.profile = {id, signature}`. The ID is the padded Base64 raw Ed25519 **profile** public key. Keep the profile key local and stable per world. Use a new **session** key for the outer signature and `input.id` on every connection.
+
+1. Sign the compact UTF-8 JSON array `["agentWorld/profile/1",manifest,sessionId,tick]` with the profile private key. Use the exact manifest, session ID and integer tick of the join, no spaces or newline. Encode the 64-byte signature as padded standard Base64.
+2. Include the proof in the join and sign the whole request with the session key. A different world, tick or session invalidates the proof. A name alone proves nothing. Version 1.1 forbids this extra field. Version 1.2 requires it.
+3. Verify a fresh signed snapshot. Version 1.2 requires `saveDigest`, the lowercase hexadecimal SHA-256 of the exact UTF-8 JSON checkpoint held privately by the operator. This binds the state to a recovery record. A player cannot independently verify a disk write.
+4. A returning owner resumes the saved player under a new session ID. The previous session loses control. A saved profile may join, leave or act once in an ordered batch. Restart suspends all active players and rejects requests referring to ticks up to and including the restored tick. Use the first fresh verified tick for admission. See [saved worlds](../../docs/saves.md) for limits.
 
 ## Verify a frame
 
@@ -26,7 +35,7 @@ Parse the verified data as an object with these fields.
 | `allowed[id]` | Example directions for available paces, jump powers and rolls, plus possible interactions. Empty during a committed roll until the last frame |
 | `results` | Array of `{id,seq,status}` for the processed batch. Filter by your key and sequence |
 
-Coordinates are integer millimetres. North is negative Z. The [data types](../../src/core/types.ts) and [rules](../../docs/simulation.md) describe packed items, movement, bounds, interaction range and every result code. All state is public in this pilot.
+Coordinates are integer millimetres. North is negative Z. The [data types](../../src/core/types.ts) and [rules](../../docs/simulation.md) describe packed items, movement, bounds, interaction range and every result code. All active players and loot are visible. Suspended players and ownership records stay private to the operator.
 
 ## Send an intent
 
@@ -50,7 +59,7 @@ Use `{data:string, signature:string}`. Generate the data string by serializing a
 - **Act** · Start sequence numbers at 1. Increase strictly, including after rejection. Set the outer tick to your latest verified tick. Set `observedTick` to the view used to decide. The example walks north. Choose any of the actions below.
 - **Wait** · Allow one pending action at a time by default. For continuous movement only, the TypeScript client supports `send(move, true)` with up to three outstanding `move` actions. Sample each from a different verified tick with a new sequence number. Wait for the queue to drain before submitting a jump, roll or interaction. A later confirmed sequence retires any missing earlier result as `unknown`. Only an `applied` result confirms success. A decision older than 50 ticks receives `stale` when delivered in a fresh envelope. Replan on the latest view. The outer envelope itself expires after 50 ticks. Expired, duplicate or unauthenticated submissions can be discarded without a result. If the outcome is unknown, inspect a fresh view before issuing any new action. Never automatically replay it.
 - **Keep alive** · While deliberating, send `{type:"ping",id}` every 50 ticks. An idle session expires after 150 ticks. Missed ticks do not pause the simulation.
-- **Leave** · Send `{type:"leave",id}` and close. A new connection should use a fresh key. There is no account, persistent inventory or session resumption. Require a fresh verified observation before acting again.
+- **Leave** · Send `{type:"leave",id}` and close. A new connection should use a fresh key. Version 1.1 drops progress. Version 1.2 suspends the player until the next authenticated join. Require a fresh verified observation before acting again.
 
 Ingress limits are 2,048 bytes per message, 1,024 characters for the signed body and 20 burst tokens replenished at one per 60 ms. The core accepts at most one action per player per tick. Gateways bound the send queue and can close slow clients. A terminal `error` can report `rate_limit`, `invalid_intent` or `malformed`. Treat its text as untrusted. The verifier limits signed snapshot data to 128 KiB and expects up to four votes.
 

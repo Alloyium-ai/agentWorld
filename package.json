@@ -12,6 +12,8 @@
     "check": "tsc --noEmit && npm test && npm run build && git diff --check",
     "validate": "node scripts/validate.mjs",
     "build": "esbuild src/web/main.ts --bundle --format=esm --target=es2022 --minify --outfile=dist/game.js",
+    "world:init": "node src/server/init.ts",
+    "test:saves": "node --test scripts/persistence.test.ts",
     "start": "node src/server/start.ts",
     "bot": "node src/bots/run.ts",
     "test:live": "node --test scripts/cluster.test.ts"

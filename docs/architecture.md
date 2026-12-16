@@ -1,6 +1,6 @@
 # System boundaries
 
-**Pinefall pilot.** Read [the live ordering decision](decisions/0003-lockstep.md) for the implemented version. Simulation, transport, policies and the 3D client are separate modules. Persistence is planned.
+**Pinefall pilot.** Read [the live ordering decision](decisions/0003-lockstep.md) for the implemented version. Simulation, transport, policies and the 3D client are separate modules. The local launcher supports [opt-in signed checkpoints](saves.md).
 
 ```mermaid
 flowchart LR
@@ -45,10 +45,11 @@ The core implements `step(previousState, inputs) → { state, results }`. A [ref
 
 A simulation may advance at 10 Hz while a human display interpolates at a higher rate and an agent deliberates for seconds. Observations carry logical ticks and permissible actions. Clients can discard superseded snapshots, wait for results and plan again. Slow readers get bounded queues and a resync or disconnect. They never pause unrelated sessions.
 
-The browser interpolates between verified states. It never submits predicted positions. A new connection gets a new key and starts from a full signed snapshot. Verified checkpoint recovery remains a release requirement. The [historical readiness probe](../protocol/v0/README.md) is offline only.
+The browser interpolates between verified states. It never submits predicted positions. A new connection gets a new key and starts from a full signed snapshot. Independent cross-host recovery remains a release requirement. The [historical readiness probe](../protocol/v0/README.md) is offline only.
 
 ## Decisions
 
+- [0004 · Proposed local checkpoints](decisions/0004-local-checkpoints.md)
 - [0003 · Replicated lockstep pilot](decisions/0003-lockstep.md)
 - [0001 · Engine and rendering](decisions/0001-rendering.md)
 - [0002 · World trust and consensus](decisions/0002-world-trust.md)

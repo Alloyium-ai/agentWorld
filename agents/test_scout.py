@@ -3,9 +3,11 @@
 import base64
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from scout import Session, encode, load_world, offered
+from scout import Session, encode, file_profile, load_world, offered
 
 
 class SignedSessionTests(unittest.TestCase):
@@ -31,6 +33,25 @@ class SignedSessionTests(unittest.TestCase):
             "manifest": self.session.manifest, "tick": 23,
             "input": {"id": self.session.id, "type": "ping"}
         })
+
+    def test_saved_profile_authenticates_fresh_sessions_for_one_world(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "player.profile"
+            manifest = self.session.manifest
+            owner = file_profile(path, manifest)
+            session = Session(manifest, self.validators, file_profile(path, manifest))
+            session.tick = 12
+            join = json.loads(session.sign(type="join", name="Ash", kind="agent"))
+            proof = json.loads(join["data"])["input"]["profile"]
+            self.assertEqual(proof["id"], encode(owner.public_key().public_bytes_raw()))
+            self.assertNotEqual(proof["id"], session.id)
+            message = json.dumps(["agentWorld/profile/1", manifest, session.id, session.tick],
+                                 separators=(",", ":")).encode()
+            owner.public_key().verify(base64.b64decode(proof["signature"]), message)
+            with self.assertRaisesRegex(ValueError, "another world"):
+                file_profile(path, "b" * 64)
+            with self.assertRaisesRegex(ValueError, "digest"):
+                session.read(self.frame())
 
     def test_ignore_repeated_or_older_tick(self):
         self.assertIsNotNone(self.session.read(self.frame((0, 2, 3))))

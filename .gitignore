@@ -11,5 +11,8 @@ coverage/
 Thumbs.db
 
 .runtime/
+.saves/
+*.profile
+*.sqlite*
 __pycache__/
 .venv/

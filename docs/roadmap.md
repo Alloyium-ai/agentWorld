@@ -14,6 +14,8 @@
 
 ## Next milestones
 
+- [#11 · Saved progress](https://github.com/Alloyium-ai/agentWorld/issues/11) covers [local recovery](saves.md), player credentials and restart tests for human and headless clients.
+
 - [#6 · Independent fault recovery](https://github.com/Alloyium-ai/agentWorld/issues/6) covers independent operators, Byzantine ordering experiments, verified checkpoints and gateway replacement. The four local signers share one administrator.
 - [#7 · Performance](https://github.com/Alloyium-ai/agentWorld/issues/7) needs integrated GPU measurements and separate regional hosts. Record hardware, sample counts and build revisions with each result.
 - [#8 · Blender to glTF](https://github.com/Alloyium-ai/agentWorld/issues/8) is a first asset contribution. Replace a prop without changing its simulation bounds. Preserve procedural fallbacks and provenance.

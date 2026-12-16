@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import math
+import os
 import re
 import time
 from collections import deque
@@ -12,6 +13,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
@@ -41,7 +43,7 @@ def load_world(origin, pin):
     if pin is not None and pin != manifest:
         raise ValueError("Descriptor pin mismatch")
     descriptor = json.loads(raw)
-    if (descriptor["version"] != "1.1" or descriptor["profile"] != "lockstep"
+    if (descriptor["version"] not in ("1.1", "1.2") or descriptor["profile"] != "lockstep"
             or descriptor["tickHz"] != 10 or descriptor["terrain"]["radius"] != 50000
             or len(descriptor["terrain"]["obstacles"]) > 512):
         raise ValueError("Unsupported world or trust profile")
@@ -53,10 +55,31 @@ def encode(data):
     return base64.b64encode(data).decode("ascii")
 
 
+def file_profile(path, manifest):
+    try:
+        with open(path, encoding="utf-8") as source:
+            record = json.load(source)
+    except FileNotFoundError:
+        profile = Ed25519PrivateKey.generate()
+        key = profile.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+                                    serialization.NoEncryption())
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as target:
+            json.dump({"manifest": manifest, "key": encode(key)}, target)
+        return profile
+    if record["manifest"] != manifest:
+        raise ValueError("Profile belongs to another world")
+    key = serialization.load_der_private_key(base64.b64decode(record["key"], validate=True), None)
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ValueError("Expected Ed25519 profile")
+    return key
+
+
 class Session:
     """Bind a fresh player key to one world and verify signed snapshots."""
 
-    def __init__(self, manifest, validators):
+    def __init__(self, manifest, validators, profile=None):
+        self.profile = profile
         keys = [base64.b64decode(key, validate=True) for key in validators]
         if len(keys) != 4 or len(set(keys)) != 4 or list(map(encode, keys)) != validators:
             raise ValueError("Expected four distinct validators")
@@ -92,6 +115,8 @@ class Session:
         snapshot = json.loads(message)
         if snapshot["manifest"] != self.manifest:
             raise ValueError("Frame is for a different world")
+        if self.profile and not re.fullmatch("[a-f0-9]{64}", snapshot.get("saveDigest", "")):
+            raise ValueError("Missing checkpoint digest")
         tick = snapshot["state"]["tick"]
         if type(tick) is not int or not 0 <= tick < 2**53:
             raise ValueError("Invalid tick")
@@ -101,6 +126,11 @@ class Session:
         return snapshot
 
     def sign(self, **action):
+        if self.profile and action["type"] == "join":
+            data = json.dumps(["agentWorld/profile/1", self.manifest, self.id, self.tick],
+                              separators=(",", ":")).encode()
+            action["profile"] = {"id": encode(self.profile.public_key().public_bytes_raw()),
+                                 "signature": encode(self.profile.sign(data))}
         payload = {"manifest": self.manifest, "tick": self.tick, "input": {"id": self.id, **action}}
         data = json.dumps(payload, separators=(",", ":"))
         return json.dumps({"data": data, "signature": encode(self.key.sign(data.encode()))})
@@ -201,6 +231,7 @@ def offered(action, hints):
 def play(socket, session, policy, args):
     join_tick, pending = None, None
     probe_tick = None
+    baseline = None
     seq = 0
     last_send = 0
     deadline = time.monotonic() + 10
@@ -223,6 +254,10 @@ def play(socket, session, policy, args):
             if tick - join_tick > 50:
                 raise TimeoutError("No active player for this session")
             continue
+        if baseline is None:
+            baseline = me["runs"]
+            if session.profile:
+                print(tick, "joined with", me["pack"], "deliveries", baseline, flush=True)
         if pending:
             result = next((r for r in frame["results"]
                            if r["id"] == session.id and r["seq"] == seq), None)
@@ -236,7 +271,7 @@ def play(socket, session, policy, args):
                 print(tick, pending, result["status"], "deliveries", me["runs"], flush=True)
             pending = None
 
-        if args.runs and me["runs"] >= args.runs:
+        if args.runs and me["runs"] >= baseline + args.runs:
             return
         hints = frame["allowed"][session.id]
         observed = tick
@@ -266,7 +301,8 @@ def main():
     parser.add_argument("--url", default="http://127.0.0.1:3000", help="HTTP(S) world origin")
     parser.add_argument("--name", default="Scout")
     parser.add_argument("--pin", help="Expected SHA-256 of /api/world, required outside loopback")
-    parser.add_argument("--runs", type=int, default=0, help="Stop after N deliveries, 0 for continuous")
+    parser.add_argument("--profile", help="Private profile file for saved worlds, created on first use")
+    parser.add_argument("--runs", type=int, default=0, help="Stop after N more deliveries, 0 for continuous")
     parser.add_argument("--stale-probe", action="store_true",
                         help="Test stale action rejection before normal play")
     args = parser.parse_args()
@@ -274,7 +310,10 @@ def main():
         parser.error("Use a 1-18 character alphanumeric, _ or - name and nonnegative run count")
 
     endpoint, manifest, world = load_world(args.url, args.pin)
-    session = Session(manifest, world["validators"])
+    if (world["version"] == "1.2") != bool(args.profile):
+        parser.error("Use --profile FILE for saved worlds (1.2) only")
+    profile = file_profile(args.profile, manifest) if args.profile else None
+    session = Session(manifest, world["validators"], profile)
     policy = Scout(world["terrain"])
     print("Joining", endpoint, "manifest", manifest, flush=True)
     with connect(endpoint, compression=None, max_size=262144, max_queue=8) as socket:

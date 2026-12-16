@@ -1,6 +1,6 @@
 # Security policy
 
-This repository contains a playable development server. The pilot assumes trusted ordering operators, guest access and public observations. It has no persistent account or production availability guarantee. Report problems affecting the current default branch.
+This repository contains a playable development server. The pilot assumes trusted ordering operators, guest access and public observations. Saved profiles are local credentials. There is no account recovery service or production availability guarantee. Keep [save directories](docs/saves.md), backups and agent profiles private. Report problems affecting the current default branch.
 
 ## Private reporting
 

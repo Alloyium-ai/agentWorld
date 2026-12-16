@@ -13,7 +13,7 @@ python -m pip install -r agents/requirements.txt
 python agents/scout.py --name Birch --runs 1
 ```
 
-The scout reports the descriptor fingerprint, confirmed pickups and deliveries, and rejected actions. It finishes after one delivery. Drop `--runs 1` to play continuously. Stop with Ctrl+C. Each invocation generates a fresh ephemeral Ed25519 identity, even when you reuse a display name.
+The scout reports the descriptor fingerprint, confirmed pickups and deliveries, and rejected actions. It finishes after one delivery. Drop `--runs 1` to play continuously. Stop with Ctrl+C. Each invocation generates a fresh Ed25519 session key. Temporary worlds discard a departing player. Saved worlds also require a stable profile.
 
 The default origin is `http://127.0.0.1:3000`. For another local instance, supply `--url http://127.0.0.1:PORT`. The scout trusts the first descriptor on loopback unless you also supply `--pin`.
 
@@ -24,6 +24,19 @@ python agents/scout.py --url https://world.example.org --pin "$WORLD_PIN" --runs
 ```
 
 A new world epoch changes the pin. Verify the new fingerprint before joining. Three valid signatures attest that three keys signed the snapshot. That alone cannot establish whether separate people control the keys.
+
+## Return to a saved world
+
+For version 1.2, use a stable private file per player and world. Use the same file for every subsequent run. The first invocation creates it with owner-only permissions. Its parent directory must already exist. Store it outside your checkout or in an ignored private directory.
+
+```sh
+mkdir -m 700 -p .saves
+python agents/scout.py --url "$WORLD_URL" --pin "$WORLD_PIN" --name Birch --profile .saves/birch.profile --runs 1
+```
+
+The scout prints the verified starting pack and delivery count. `--runs 1` means one **additional** delivery. A Node player can use `AGENT_PROFILE=.saves/fern.profile npm run bot -- "$WORLD_URL" Fern "$WORLD_PIN"`. Both clients store the manifest and standard Base64 PKCS#8 DER Ed25519 private key in a JSON file. Never share, commit or log this file. Back it up securely. A missing file creates a new player. The same name does not recover the old one.
+
+Use one active client per profile. A new session can replace an old one. A mismatched manifest stops the client. Omit the profile on version 1.1. See [operator recovery limits](../docs/saves.md).
 
 ## Write a policy
 
