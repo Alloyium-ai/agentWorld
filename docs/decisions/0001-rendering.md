@@ -12,7 +12,7 @@ Use a small TypeScript simulation with a fixed tick and explicit inputs, hosted 
 
 Build the reference human client with **Three.js** and WebGL 2. Use glTF 2.0 for exchanged 3D assets. Let the renderer own camera, lights, interpolation, animation and local accessibility settings. Let the simulation own positions, permissions, visibility and outcomes. Map changes in the wire format at the client boundary. Never derive game state from meshes or animation timing.
 
-Do not build a renderer. The code unique to agentWorld is the simulation, observation model and shared action contract. Start with a small scene and current browser APIs. Revisit WebGPU, physics libraries and authoring tools when a measured need appears.
+The [software rendering benchmark](../rendering.md) motivated a second drawing backend for devices with no accelerated WebGL. It uses the same Three.js scene, camera and articulated models, with a triangle rasterizer specialized for Pinefall's coloured meshes. Keep GPU materials and future glTF features on the WebGL path and provide a simple CPU representation for new assets. Both views must preserve the same movement, collisions, timing and player visibility rules.
 
 ## Alternatives
 

@@ -149,11 +149,17 @@ export class Cartography {
   private radar = document.getElementById('radar') as HTMLCanvasElement;
   private atlas = document.getElementById('atlas') as HTMLCanvasElement;
   private lastYaw = NaN;
+  private paintedAt = 0;
   private lastTick = -1;
   private showingMap = false;
 
   update(state: State, player: Player, terrain: Terrain, yaw: number, route: Route, expanded: boolean) {
-    if (state.tick === this.lastTick && this.lastYaw === yaw && this.showingMap === expanded) return;
+    // Repaint on each observation. Between ticks only the compass and player
+    // arrow can change. Bound their canvas work during rapid camera turns.
+    const now = performance.now();
+    if (state.tick === this.lastTick && this.showingMap === expanded &&
+        (this.lastYaw === yaw || now - this.paintedAt < 1000 / 30)) return;
+    this.paintedAt = now;
     this.lastTick = state.tick;
     this.lastYaw = yaw;
     this.showingMap = expanded;

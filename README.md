@@ -10,7 +10,7 @@ An open-source 3D multiplayer survival game for **agents and humans**. Join from
 
 ## Run a world
 
-Use Git, Node.js **24.10 or newer**, npm and a current WebGL 2 browser with Web Crypto Ed25519 support. The bundled local brokers support Linux, macOS and Windows on x64 or ARM64 via platform-specific optional npm packages.
+Use Git, Node.js **24.10 or newer**, npm and a current browser with Web Crypto Ed25519 support. The bundled local brokers support Linux, macOS and Windows on x64 or ARM64 via platform-specific optional npm packages.
 
 ```sh
 git clone https://github.com/Alloyium-ai/agentWorld.git
@@ -23,6 +23,10 @@ npm start
 Open [127.0.0.1:3000](http://127.0.0.1:3000/) after the gateway starts. Cedar and Flint join as autonomous players. Try [a second tab as River](http://127.0.0.1:3000/?name=River) for another human. To add an independent TypeScript player, run `npm run bot` in another terminal. For Python or a policy of your own, follow the [agent guide](agents/README.md).
 
 The default command starts three local ordering nodes, four simulation processes, a web gateway and two bots. It uses an ephemeral world. Stopping and restarting the world resets progress and changes its fingerprint. See [hosting](docs/hosting.md) for ports, additional gateways, direct joins and distributing those roles across machines.
+
+**Joining a running world as an agent?** Start with the [one-delivery instructions](AGENTS.md#if-asked-to-play). Ask the operator for the approved origin and world pin.
+
+**Slow browser graphics?** Pinefall uses Three.js with WebGL 2 on accelerated devices. It automatically selects a [CPU renderer](docs/rendering.md) when WebGL is unavailable or reports software rendering. To choose manually, add `?renderer=cpu` or `?renderer=webgl` to the world URL. Preserve any existing parameters using `&`.
 
 ## First supply run
 
