@@ -25,6 +25,14 @@ jobs:
       - run: npm run test:saves
       - run: python3 -m venv .venv && .venv/bin/python -m pip install -r agents/requirements.txt
       - run: .venv/bin/python -B -m unittest discover -s agents -v
-      - run: docker build --build-arg REVISION="$GITHUB_SHA" -t agentworld:ci .
+      - name: Build the pilot image
+        run: |
+          if ! docker build --build-arg REVISION="$GITHUB_SHA" -t agentworld:ci .; then
+            # Docker Hub can throttle shared runners. Retry the very same digest.
+            base=$(sed -n 's/^ARG NODE_BASE=//p' Dockerfile)
+            [[ "$base" =~ ^node:[a-zA-Z0-9.-]+@sha256:[0-9a-f]{64}$ ]] || exit 1
+            docker build --build-arg NODE_BASE="mirror.gcr.io/library/$base" \
+              --build-arg REVISION="$GITHUB_SHA" -t agentworld:ci .
+          fi
       - run: sh scripts/test-container.sh
       - run: sh scripts/test-saved-container.sh
