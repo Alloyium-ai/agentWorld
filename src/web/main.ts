@@ -41,7 +41,7 @@ function frame(time: number) {
   if (status !== connection.status) {
     status = connection.status;
     display.network(status, connection.detail);
-    if (status !== 'online') controls.reset();
+    if (status !== 'online') { controls.reset(); display.casino.leave(); }
   }
   const { state, terrain, selfId, latency } = connection;
   const player = state?.players.find(p => p.id === selfId);

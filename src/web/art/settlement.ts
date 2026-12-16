@@ -9,6 +9,8 @@ const cream = 0xffedbd;
 const rust = 0xba4727;
 const glass = 0x254958;
 const signs: Record<string, string[]> = {
+  pmfun: ['11110 10001 11111 10001 10001','10001 11011 10000 10001 11001',
+    '11110 10101 11110 10001 10101','10000 10001 10000 10001 10011','10000 10001 10000 01110 10001'],
   market: ['10001 01110 11110 10001 11111 11111', '11011 10001 10001 10010 10000 00100',
     '10101 11111 11110 11100 11110 00100', '10001 10001 10010 10010 10000 00100',
     '10001 10001 10001 10001 11111 00100'],
@@ -61,7 +63,7 @@ function structure(m: Batch, obstacle: Obstacle) {
     for (let i = -11; i <= 11; i++) {
       m.box(i % 2 ? rust : cream, i * stripe, 2.899, z + .499, stripe, .129, 1.22, 0, 0, .28);
     }
-    m.box(rust, 0, 4.088, z, w * .728, 1.396, .289);
+    m.box(obstacle.id === 'pmfun' ? 0x382461 : rust, 0, 4.088, z, w * .728, 1.396, .289);
     m.box(0x823323, 0, 3.393, z, w * .755, .144, .426);
     m.box(cream, 0, 4.777, z, w * .755, .126, .426);
     const label = signs[obstacle.id] ?? signs.market;
@@ -204,7 +206,7 @@ function windmill(m: Batch) {
 export function landmark(obstacle: Obstacle, rng: Random, climate = 'forest') {
   const m = new Batch();
   switch (obstacle.kind) {
-    case 'store': case 'cabin': structure(m, obstacle); break;
+    case 'store': case 'cabin': structure(m, climate === 'forest' && obstacle.id === 'market' ? { ...obstacle, id: 'pmfun' } : obstacle); break;
     case 'truck': truck(m, obstacle); break;
     case 'tower':
       if (climate === 'marsh') lighthouse(m);

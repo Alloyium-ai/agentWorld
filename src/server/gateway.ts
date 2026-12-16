@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { NatsConnection } from '@nats-io/transport-node';
+import { MarketBoard } from './pmfun.ts';
 import { diff } from '../net/delta.ts';
 import { rules } from '../core/world.ts';
 import { fingerprint, type Descriptor, type Frame, type Observation, type Vote } from '../net/protocol.ts';
@@ -69,7 +70,9 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
   let latest = '';
   let baseline = '';
   const streams = new WeakMap<WebSocket, number>();
+  const markets = world.terrain.layout && new MarketBoard();
   const protocol = JSON.stringify({
+    ...(markets && { pmfun: { path: '/api/pmfun', location: 'market', chainId: 4663, access: 'read-only' } }),
     deltaSocket: '/play?stream=delta1',
     ...(world.terrain.layout && { map: world.world, harvesting: {
       ...world.terrain.layout.harvest, action: { type: 'take', target: 'log-pine0' },
@@ -87,6 +90,11 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy',
       "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss: ws:; object-src 'none'; base-uri 'none'");
+    if (markets && path === '/api/pmfun' && req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json');
+      void markets.load().then(board => res.end(JSON.stringify(board)), () => res.writeHead(503).end('{}'));
+      return;
+    }
     if (path === '/api/world' || path === '/api/protocol' || path === '/health') {
       res.setHeader('Content-Type', 'application/json');
       if (path === '/api/world') return res.end(text);

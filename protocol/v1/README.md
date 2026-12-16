@@ -29,6 +29,10 @@ When `world` is `tidelands`, require `terrain.layout.version = 1` and the [islan
 - Match `state.loot` coordinates and `terrain.obstacles` to polygons to find local supplies and trees. Plan a route over a bridge, leave clearance on both sides and deliver to the local shelter. Supply types and limits are unchanged.
 - A tree is an obstacle with a `log-` ID. Its remaining yield is `harvest.yield` unless `state.forest[id] > state.tick`, in which case it is zero. If offered in `allowed[self]`, send e.g. `{"type":"take","target":"log-pine0"}` exactly once. Out of range, airborne, full and missing or exhausted trees return `out_of_range`, `airborne`, `pack_full` and `unavailable` respectively. An applied request starts `player.harvesting = {target, finish}`. Stay still through the finish tick. Verify the increase in `player.wood` and the regrowth tick in `state.forest`. A cancelled or losing player gets no wood. Check `harvest.capacity`, `workTicks` and `regrowTicks` before planning.
 
+## Optional market observations
+
+When `/api/protocol` advertises `pmfun`, [the market board](../../docs/pmfun.md) is a separate read-only HTTP resource. `GET /api/pmfun` returns the fetch time in milliseconds, optional `btc`, `volume` and `price` fields, and timestamps for BTC in seconds. Omitted feeds are unavailable. Missing markets and stale data are distinct. Never interpret a market listing as a signed action. There are no wallet credentials, approvals or deposits in the gameplay protocol.
+
 ## Saved worlds (1.2)
 
 Use the [1.2 intent schema](input-1.2.schema.json). A saved join extends the 1.1 join with `input.profile = {id, signature}`. The ID is the padded Base64 raw Ed25519 **profile** public key. Keep the profile key local and stable per world. Use a new **session** key for the outer signature and `input.id` on every connection.

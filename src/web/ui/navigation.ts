@@ -2,6 +2,7 @@ import { onBridge, onShore, regionAt, shelterAt } from '../../core/islands.ts';
 import type { Action, Island, Layout, Loot, Player, Point, State, Supply, Terrain } from '../../core/types.ts';
 import { allowed } from '../../core/world.ts';
 
+export const casinoDoor = { x: -9000, z: -9600 };
 export const items: Supply[] = ['water', 'food', 'medkit'];
 export const colors = { water: '#61cfff', food: '#ffb34a', medkit: '#ff7362', shelter: '#69ecc8' };
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -60,14 +61,15 @@ export function navigate(state: State, player: Player, terrain: Terrain, selecte
   const harvest = moves.find(a => a.type === 'take' && a.target.startsWith('log-'));
   const interact: Action | undefined = moves.find(a => a.type === 'deliver')
     ?? (pickup && { type: 'take', target: pickup.id }) ?? harvest;
-  const prompt = interact?.type === 'deliver' ? 'Deliver supplies'
+  const casino = !!terrain.layout && player.grounded && distance(player, casinoDoor) <= 2850;
+  const prompt = casino ? 'Enter PMfun casino' : interact?.type === 'deliver' ? 'Deliver supplies'
     : pickup ? 'Take ' + pickup.item : harvest ? 'Cut tree · +' + terrain.layout!.harvest.yield + ' wood' : '';
   const markers: Loot[] = [];
   for (const item of missing) {
     const closest = available.find(l => l.item === item);
     if (closest) markers.push(closest);
   }
-  return { point, goal, interact, prompt, missing, markers, local, home, travel, destination };
+  return { point, goal, interact, prompt, casino, missing, markers, local, home, travel, destination };
 }
 
 export type Route = ReturnType<typeof navigate>;

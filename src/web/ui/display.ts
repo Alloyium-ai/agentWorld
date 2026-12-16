@@ -3,9 +3,10 @@ import { onShore } from '../../core/islands.ts';
 import type { Action, Island, Outcome, Player, Point, State, Terrain } from '../../core/types.ts';
 import { rules } from '../../core/world.ts';
 import type { WorldScene } from '../scene.ts';
+import { Casino } from './casino.ts';
 import { islandAt } from './chart.ts';
 import { Cartography } from './cartography.ts';
-import { colors, directions, distance, items, meters, navigate, type Route } from './navigation.ts';
+import { casinoDoor, colors, directions, distance, items, meters, navigate, type Route } from './navigation.ts';
 
 const formatter = new Intl.ListFormat('en-GB');
 
@@ -90,6 +91,9 @@ class Locator {
     } else if (route.missing.length === 0 || distance(route.home, me) < 14_000) {
       marker(route.home, 2.75, 'home', 'shelter', 'Shelter · ' + meters(me, route.home));
     }
+    if (terrain.layout && distance(casinoDoor, me) < 22000 && !route.casino) {
+      marker(casinoDoor, 5.6, 'pmfun', 'target', 'PMfun · ' + meters(me, casinoDoor));
+    }
     for (const supply of route.markers) {
       if (distance(supply, me) <= 16_000 || supply === route.point) {
         marker(supply, .92, supply.id, supply.item, meters(me, supply));
@@ -123,6 +127,7 @@ const failures: Record<string, string> = {
 
 export class Display {
   guide = element<HTMLDialogElement>('guide');
+  casino = new Casino();
   private markers = new Locator();
   private map = new Cartography();
   private slots = new Map<string, HTMLButtonElement>();
@@ -186,7 +191,8 @@ export class Display {
   }
 
   interact(use: (action: Action) => void) {
-    if (this.route?.interact) use(this.route.interact);
+    if (this.route?.casino) this.casino.enter();
+    else if (this.route?.interact) use(this.route.interact);
     else if (this.route && this.previous) this.notify(directions(this.route, this.previous));
   }
 
@@ -308,7 +314,7 @@ export class Display {
         this.places.set(zone, button);
       }
       const note = document.createElement('p');
-      note.textContent = 'Supply sites and trees · Outlines show planned homes. C commons, M sawmill, S storehouse.';
+      note.textContent = '♦ PMfun in Pinefall · Outlines show planned homes. C commons, M sawmill, S storehouse.';
       element('places').append(note);
     }
     for (const [i, button] of this.places) {
@@ -353,7 +359,8 @@ export class Display {
       'Find ' + formatter.format(needed) + '.');
     document.querySelectorAll('.segments i').forEach((node, i) => node.classList.toggle('filled', i < progress));
     const interact = element('interact');
-    interact.hidden = !route.interact;
+    if (!route.casino) this.casino.leave();
+    interact.hidden = !route.interact && !route.casino;
     if (interact.lastElementChild!.textContent !== route.prompt) interact.lastElementChild!.textContent = route.prompt;
     label('destination', directions(route, me));
     this.players(state, me);

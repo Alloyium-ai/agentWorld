@@ -1,0 +1,196 @@
+import { pm, tradable, usd, type Board, type Book } from '../../pmfun/markets.ts';
+import { parseStake, review, submit, type Review, type Wallet } from '../../pmfun/wallet.ts';
+
+const node = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const time = (s: number) => new Date(s * 1000).toISOString().slice(11,16) + ' UTC';
+const wallet = () => (window as Window & { ethereum?: Wallet }).ethereum;
+function link(path: string, title: string, detail: string, end: string) {
+  const a = document.createElement('a');
+  a.href = pm.origin + path;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  const left = document.createElement('b'), middle = document.createElement('span'), right = document.createElement('strong');
+  left.textContent = title;
+  middle.textContent = detail;
+  right.textContent = end;
+  a.append(left, middle, right);
+  return a;
+}
+
+export class Casino {
+  dialog = node<HTMLDialogElement>('casino');
+  private ticket = node<HTMLFormElement>('ticket');
+  private hour = node<HTMLSelectElement>('hour');
+  private side = node<HTMLSelectElement>('side');
+  private stake = node<HTMLInputElement>('stake');
+  private family: 'volume' | 'price' = 'volume';
+  private session = 0;
+  private timer?: number;
+  private board?: Board;
+  private item?: Review;
+  private busy = false;
+
+  constructor() {
+    node('exitVenue').onclick = () => this.leave();
+    this.dialog.onclose = () => {
+      this.session++;
+      clearInterval(this.timer);
+      this.cancel();
+      this.ticket.reset();
+      this.ticket.hidden = true;
+      this.board = undefined;
+    };
+    for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-family]')) {
+      tab.onclick = () => {
+        this.family = tab.dataset.family === 'price' ? 'price' : 'volume';
+        this.races();
+      };
+    }
+    this.ticket.onsubmit = e => {
+      e.preventDefault();
+      if (!this.item) void this.request(false);
+    };
+    this.ticket.oninput = () => this.cancel();
+    node('editEntry').onclick = () => this.cancel();
+    node('confirm').onclick = () => { if (this.item) void this.request(true); };
+  }
+
+  enter() {
+    if (this.dialog.open) return;
+    const id = ++this.session;
+    this.dialog.showModal();
+    node('venue').focus();
+    this.dialog.scrollTop = 0;
+    node('entryMessage').textContent = '';
+    node('btcQuote').textContent = '—';
+    node('quoteTime').textContent = 'Requesting PMfun prices…';
+    node('hourList').textContent = 'Checking hourly markets…';
+    node('raceList').replaceChildren();
+    this.races();
+    node('raceStatus').textContent = 'Requesting races…';
+    const refresh = async () => {
+      if (this.busy) return;
+      const board = await this.fetch().catch(() => undefined);
+      if (id !== this.session || this.busy) return;
+      this.board = board;
+      this.draw(board?.btc);
+      this.races();
+    };
+    void refresh();
+    this.timer = window.setInterval(refresh, 20000);
+  }
+
+  leave() { if (this.dialog.open) this.dialog.close(); }
+
+  private async fetch(): Promise<Board> {
+    const response = await fetch('/api/pmfun', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw Error('Board unavailable.');
+    return response.json();
+  }
+
+  private draw(book?: Book) {
+    const now = Date.now()/1000;
+    const fresh = book?.ready && now - book.timestamp < 90 && book.timestamp <= now + 5;
+    node('btcQuote').textContent = fresh && book?.price ? money.format(book.price) + ' USDG' : '—';
+    node('quoteTime').textContent = fresh && book
+      ? '5 min average · ' + time(book.timestamp) + ' · Two markets'
+      : 'Fresh pricing unavailable · Entries paused';
+    const rows = node('hourList');
+    rows.replaceChildren();
+    if (!book) rows.textContent = 'PMfun hourly feed unavailable.';
+    else if (!book.markets.length) rows.textContent = 'No active hourly markets on PMfun.';
+    const selected = this.hour.value;
+    this.hour.replaceChildren();
+    for (const m of book?.markets ?? []) {
+      const open = tradable(book!, m, now);
+      rows.append(link('/cbbtc-usdg/' + pm.chain + '/' + pm.controller + '/' + m.id,
+        '#' + m.id + ' · ' + time(m.start), 'Up ' + usd(m.up) + '  /  Down ' + usd(m.down) + ' USDG',
+        open ? 'Closes ' + time(m.close) : 'View'));
+      if (open) this.hour.add(new Option('#' + m.id + ' · ' + time(m.start), m.id));
+    }
+    if (selected) this.hour.value = selected;
+    if (!this.hour.value && this.item) this.cancel();
+    this.ticket.hidden = !this.hour.length;
+  }
+
+  private races() {
+    const group = this.board?.[this.family];
+    const volume = this.family === 'volume';
+    const metric = volume ? 'activity' : 'price';
+    for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-family]')) {
+      tab.setAttribute('aria-pressed', String(this.family === tab.dataset.family));
+    }
+    node<HTMLAnchorElement>('raceBrowse').href = pm.origin + '/races?metric=' + metric;
+    node('raceStatus').textContent = !group ? (volume ? 'Volume' : 'Price') + ' race feed unavailable.'
+      : group.stale ? 'Delayed PMfun data · Net stakes in USDG.' : !group.rows.length ? 'No races listed.' : '';
+    const rows = node('raceList');
+    rows.replaceChildren();
+    for (const row of group?.rows ?? []) {
+      const entrants = row.entrants.map(e => e.symbol + ' ' + usd(e.stake)).join('  ·  ');
+      const a = link('/races/' + row.id + '?metric=' + metric, '#' + row.id + ' · ' + row.state,
+        entrants, row.winner ? row.winner + ' won' : 'View');
+      a.title = 'Net stakes in USDG · Entry cutoff block ' + row.cutoff;
+      rows.append(a);
+    }
+  }
+
+  private cancel() {
+    this.item = undefined;
+    node('verification').hidden = true;
+    node('review').hidden = false;
+  }
+
+  private async request(confirming: boolean) {
+    if (this.busy) return;
+    const message = node('entryMessage');
+    const provider = wallet();
+    if (!provider || !window.isSecureContext || window.top !== window.self) {
+      message.textContent = 'Open the market on PMfun in a wallet browser to continue.';
+      return;
+    }
+    const id = this.session, item = this.item;
+    const active = () => this.session === id && this.dialog.open && this.item === item;
+    const controls = [...this.ticket.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>('button,input,select')];
+    this.busy = true;
+    controls.forEach(c => c.disabled = true);
+    message.textContent = 'Checking market and wallet…';
+    try {
+      const { btc } = await this.fetch();
+      if (!active()) return;
+      const hour = btc?.markets.find(m => m.id === this.hour.value);
+      if (!btc || !hour) throw Error('Market unavailable. Refresh the board.');
+      if (confirming && item) {
+        const hash = await submit(provider, btc, item, active);
+        if (!active()) return;
+        message.textContent = (item.kind === 'approve' ? 'Approval submitted. Wait for confirmation, then review entry again.'
+          : 'Entry submitted. Verify confirmation in your wallet and check PMfun before entering again.') + ' ' + hash;
+        this.cancel();
+        this.stake.value = '';
+        return;
+      }
+      const side = this.side.value;
+      if (side !== 'up' && side !== 'down') throw Error('Choose Up or Down.');
+      const next = await review(provider, btc, hour, side, parseStake(this.stake.value));
+      if (!active()) return;
+      this.item = next;
+      const approval = next.kind === 'approve';
+      node('reviewText').textContent = 'Mainnet · ' + next.account + ' · PMfun #' + next.market + ' · ' +
+        time(next.start) + ' · ' + side.toUpperCase() + ' · ' + usd(next.amount.toString()) + ' USDG. ' +
+        (approval ? 'Allow this exact amount only. Entry requires a separate review.' : 'Deposit now. This transfer cannot be undone.') +
+        ' Pool ' + pm.pool;
+      node('confirm').textContent = approval ? 'Approve exact USDG in wallet' : 'Confirm deposit in wallet';
+      node('review').hidden = true;
+      node('verification').hidden = false;
+      message.textContent = '';
+    } catch (err) {
+      if (active()) {
+        this.cancel();
+        message.textContent = err instanceof Error ? err.message.slice(0,180) : 'Wallet request cancelled. Check wallet activity.';
+      }
+    } finally {
+      this.busy = false;
+      controls.forEach(c => c.disabled = false);
+    }
+  }
+}

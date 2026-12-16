@@ -1,7 +1,7 @@
 import type { Player, Point, State, Terrain } from '../../core/types.ts';
 import { onShore } from '../../core/islands.ts';
 import { biomes } from '../art/coast.ts';
-import { colors, type Route } from './navigation.ts';
+import { casinoDoor, colors, type Route } from './navigation.ts';
 
 const shade = { forest: '#5c7854', highland: '#7a9eb0', prairie: '#ab793d', marsh: '#387866' };
 const symbol = { forest: '▲', highland: '❄', prairie: '☀', marsh: '≋' };
@@ -120,6 +120,10 @@ export function chart(canvas: HTMLCanvasElement, state: State, me: Player, terra
     c.fillStyle = biomes[i.climate].pin;
     c.fillText(text,a,b+4.4);
   }
+  const dx = x(casinoDoor), dz = z(casinoDoor);
+  dot(dx, dz, full ? 6 : 9, '#462b73');
+  c.fillStyle = '#ffcc6a'; c.textAlign = 'center'; c.font = 'bold ' + (full ? 12 : 16) + 'px Arial';
+  c.fillText('♦',dx,dz+4);
   if (full) {
     c.fillStyle = '#fff4dc'; c.textAlign = 'center'; c.font = 'bold 10px monospace';
     c.fillText('50 m',0,222);

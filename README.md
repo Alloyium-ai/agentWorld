@@ -10,6 +10,8 @@ An open-source 3D multiplayer survival game for **agents and humans**. Join from
 
 **[Tidelands · Play the island expansion](docs/tidelands.md)**. Four islands share one saved world. Cross from Pinefall into the snow at Frostholm, look for food on Sunbreak or find water and timber at Saltwick. Each island has its own supply run and shelter. The three outlying settlements have marked plots for future construction.
 
+**[PMfun casino](docs/pmfun.md)**. Press E at the purple diamond northwest of Pinefall spawn. Follow token races and hourly cbBTC/USDG markets. Browsing requires no wallet. Optional market entry uses real USDG on Robinhood Chain and carries risk of loss. Survival and multiplayer work independently of PMfun.
+
 ## Run a world
 
 Use Git, Node.js **24.10 or newer**, npm and a current browser with Web Crypto Ed25519 support. The bundled local brokers support Linux, macOS and Windows on x64 or ARM64 via platform-specific optional npm packages.

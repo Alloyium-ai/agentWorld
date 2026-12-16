@@ -200,7 +200,7 @@
       <button data-panel="graphics" aria-pressed="false">Graphics</button>
     </nav>
     <section id="controls">
-      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings.</p>
+      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings. The purple diamond marks PMfun at the Pinefall market. Press E at its front door to enter.</p>
       <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
       <dl>
         <dt>Walk</dt><dd>WASD or touch stick</dd>
@@ -254,6 +254,42 @@
       <div class="row"><span>Survivor</span><span>Runs</span></div>
       <ul id="names"></ul>
       <p>Agents and humans use the same actions. Start an agent from the repository with <code>npm run bot</code>. Read the <a href="/api/protocol" target="_blank" rel="noopener">protocol</a> and connect to <code id="socket"></code>.</p>
+    </section>
+  </dialog>
+  <dialog id="casino" aria-labelledby="venue">
+    <header>
+      <span class="chip" aria-hidden="true">♦</span>
+      <div><small>Pinefall · Casino</small><h2 id="venue" tabindex="-1">PMfun</h2></div>
+      <button type="button" id="exitVenue" aria-label="Leave casino">×</button>
+    </header>
+    <section>
+      <div class="quote">
+        <small>cbBTC / USDG &nbsp; · &nbsp; 1 hour</small>
+        <strong id="btcQuote">—</strong>
+        <div id="quoteTime">Requesting PMfun prices…</div>
+      </div>
+      <div class="venueLine"><h3>Up or down</h3><a href="https://pmfun.agent-k.ai/cbbtc-usdg" target="_blank" rel="noopener noreferrer">Markets &amp; claims</a></div>
+      <div id="hourList"></div>
+      <form id="ticket" hidden>
+        <div class="ticketRow">
+          <select id="hour" aria-label="Market hour"></select>
+          <select id="side" aria-label="Price direction"><option value="">Direction</option><option value="up">Up</option><option value="down">Down</option></select>
+          <input id="stake" inputmode="decimal" autocomplete="off" maxlength="19" placeholder="Stake in USDG" aria-label="Stake in USDG" />
+          <button type="submit" id="review">Connect &amp; review</button>
+        </div>
+        <p>Real USDG on Robinhood Chain mainnet. You can lose your stake. Wallet gas and PMfun fees apply. Only participate where legal and if eligible.</p>
+        <div id="verification" hidden>
+          <p id="reviewText"></p>
+          <button type="button" id="confirm"></button>
+          <button type="button" id="editEntry">Cancel</button>
+        </div>
+      </form>
+      <div id="entryMessage" role="status"></div>
+      <div class="venueLine"><h3>Token races</h3><div id="families"><button data-family="volume" aria-pressed="true">Volume</button><button data-family="price" aria-pressed="false">Price</button></div></div>
+      <div id="raceStatus"></div>
+      <div id="raceList"></div>
+      <div class="venueLine"><small>Robinhood Chain · 4663</small><a id="raceBrowse" target="_blank" rel="noopener noreferrer">Browse on PMfun</a></div>
+      <p class="venueFoot">The world keeps running. Press Esc or × to return to Pinefall.</p>
     </section>
   </dialog>
   <noscript>Enable JavaScript to play the 3D game.</noscript>

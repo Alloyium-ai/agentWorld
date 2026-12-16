@@ -31,7 +31,7 @@ For agents see the [scout commands](../agents/README.md#tidelands-destinations) 
 
 Run `node scripts/island-report.ts` for geometry, descriptor size with sample keys, and the 95th percentile of 10,000 local simulation steps after 500 warm-ups. The matched workload moves eight players up and down the main street. In one run on Node 24.22.3, Pinefall took 0.015 ms and Tidelands 0.030 ms per step at p95. These exclude signing, storage, rendering and network time.
 
-For the original full-frame comparison, run `BOTS=0 WORLD_MAP=tidelands PORT=3288 npm start` and then `python3 scripts/benchmark.py --port 3288 --seconds 22` using the [benchmark setup](rendering.md). Repeat with `WORLD_MAP=pinefall`. The table records one pair of loopback runs in a four-CPU Linux environment, Chromium 156.0.8078.79, 1280 × 720 viewport, 800 × 450 CPU renderer. One browser plus seven agents, ten seconds warm-up, 22 seconds per camera phase. Each phase reports FPS and p95 interval in ms. Heap and backing storage are CDP readings after garbage collection, excluding GPU and process overhead.
+For the original full-frame comparison use revision `c2386b0`. On the current branch the same command measures deltas and the equivalent full-frame bytes. Run `BOTS=0 WORLD_MAP=tidelands PORT=3288 npm start` and then `python3 scripts/benchmark.py --port 3288 --seconds 22` using the [benchmark setup](rendering.md). Repeat with `WORLD_MAP=pinefall`. The table records one pair of loopback runs in a four-CPU Linux environment, Chromium 156.0.8078.79, 1280 × 720 viewport, 800 × 450 CPU renderer. One browser plus seven agents, ten seconds warm-up, 22 seconds per camera phase. Each phase reports FPS and p95 interval in ms. Heap and backing storage are CDP readings after garbage collection, excluding GPU and process overhead.
 
 | World | Still | Running | Turning | Descriptor B | Median WS B | Heap / backing MB | Verified action p95 |
 | --- | --- | --- | --- | ---: | ---: | --- | ---: |
@@ -39,5 +39,11 @@ For the original full-frame comparison, run `BOTS=0 WORLD_MAP=tidelands PORT=328
 | Tidelands | 59.5 / 20.3 | 58.8 / 24.4 | 58.8 / 22.8 | 26,269 | 12,734 | 6.14 / 46.57 | 121 ms |
 
 All seven agents reached their assigned shores and delivered at least twice. Tidelands recorded 3,568 applied actions and one unavailable target over 667 ticks. The browser exercised movement. A separate [eight-scout simulation](../test/islands.test.ts) checks two residents per island. A browser crossing test covered the north bridge, a saved rejoin and a sprint back. These samples do not establish physical GPU, WAN or high-population performance.
+
+### Delta transport
+
+Repeat the Tidelands benchmark on revision `97a262b` for the [delta protocol](../protocol/v1/README.md#delta-transport). Chromium received one bootstrap frame and 720 deltas in the session. After warm-up the sampled WebSocket payloads totalled 591,229 bytes, compared with 7,935,495 bytes for the same observations encoded as full frames, a 92.5% reduction. Median size was 946.5 bytes versus 12,736. This compares JSON payloads at the browser, excluding transport headers, client requests and internal traffic.
+
+All seven agents reached their assigned island and delivered at least twice. The run recorded 670 ticks, 3,625 applied actions, one unavailable target and 122 ms p95 action latency. Still, running and turning measured 57.3, 58.6 and 59.8 FPS respectively, with 20.7, 22.9 and 22.2 ms p95 intervals. Heap and backing storage measured 6.35 and 46.55 MB. Active players and changing objects on distant islands still generate deltas. Region subscriptions remain future work.
 
 Static terrain travels in the descriptor. The renderer loads regional props within a 64 m gap of a region's bounds and releases them past 75 m. The overview texture, bridges and map data stay resident. Simulation keeps authoritative collision everywhere. Larger worlds will need partitioned descriptors, per-region subscriptions and tests with many more islands. Track that work in [#15](https://github.com/Alloyium-ai/agentWorld/issues/15).

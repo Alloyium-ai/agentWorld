@@ -459,3 +459,44 @@ dialog.islands #valley { display: grid; grid-template-columns: minmax(0, 1fr) 23
   #wood { position: absolute; left: 0; top: 155px; padding: 4px; background: var(--dark); }
   #course { position: fixed; right: var(--right); top: 145px; }
 }
+
+/* Pinefall's market hall. The game never renders remote markup. */
+#casino { width: min(95vw, 695px); background: #141723; border-color: #8178a34a; user-select: text; }
+#casino header { padding-top: 17px; }
+#casino h2 { font-size: 26px; letter-spacing: -.75px; line-height: 1; }
+#casino small, #casino b { font: bold 11px var(--mono); color: #f5c27a; text-transform: uppercase; letter-spacing: .75px; }
+.chip { background: #48336f; color: #ffcc79; display: grid; place-items: center; width: 44px; height: 44px; font-size: 29px;
+  border-radius: 50%; border: 2px dashed #ffca78; box-shadow: 0 0 0 3px #8657a6; }
+#casino a:not(:has(b))::after, #casino a strong::after { content: ''; display: inline-block; width: 6px; height: 6px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; margin: 0 1px 1px 6px; }
+#venue:focus { outline: none; }
+#exitVenue { margin-left: auto; background: #ffffff0d; border-radius: 50%; width: 36px; height: 36px; font-size: 25px; }
+#casino .quote { background: radial-gradient(ellipse at 90% 120%,#573576,transparent 70%),linear-gradient(130deg,#292940,#202333);
+  border: 1px solid #ac8bda50; border-radius: 13px; padding: 14px 17px; }
+#btcQuote { display: block; margin: 4px 0; font-size: clamp(22px,5vw,31px); letter-spacing: -.85px; font-variant-numeric: tabular-nums; }
+#quoteTime, #raceStatus, #hourList, #casino .venueFoot, #ticket p { color: #c2bfd5; font-size: 13px; }
+#raceStatus:not(:empty), #entryMessage:not(:empty) { margin: 7px 0; font-size: 13px; color: #ffc885; }
+.venueLine { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 15px 0 7px; }
+.venueLine h3 { margin: 0; font-size: 18px; }
+#casino a { text-decoration: none; color: #89eacf; font-size: 13px; }
+#casino a:hover { color: white; text-decoration: underline; }
+#families { background: #080d1988; border-radius: 8px; padding: 3px; }
+#families button { padding: 5px 12px; border-radius: 6px; color: #c8c4dc; font-weight: bold; font-size: 13px; }
+#families [aria-pressed=true] { color: white; background: #503970; }
+#casino :is(#raceList,#hourList) a { display: grid; grid-template-columns: 122px minmax(0,1fr) auto; align-items: center; gap: 9px;
+  background: #222636; border-radius: 8px; padding: 10px; margin-top: 5px; font-size: 12px; }
+#casino :is(#raceList,#hourList) a:hover { background: #30344b; text-decoration: none; }
+#casino :is(#raceList,#hourList) span { color: #f3ede5; overflow-wrap: anywhere; }
+#casino .venueFoot { font-size: 12px; border-top: 1px solid #ffffff1a; padding-top: 10px; margin-top: 12px; }
+#ticket { margin-top: 12px; }
+.ticketRow { display: flex; gap: 6px; flex-wrap: wrap; }
+#ticket :is(button,input,select) { color: white; background: #32344a; border: 1px solid #ffffff26; border-radius: 8px; padding: 9px; font: inherit; font-size: 14px; }
+#ticket input { width: 135px; }
+#ticket :is(#review,#confirm) { background: #95efd0; color: #112722; font-weight: bold; }
+#ticket :disabled { opacity: .6; }
+#verification, #entryMessage { overflow-wrap: anywhere; }
+#ticket p { margin: 9px 0; }
+@media(max-width: 595px) {
+  #casino section { padding: 12px; }
+  #casino :is(#raceList,#hourList) a { grid-template-columns: 1fr auto; }
+  #casino :is(#raceList,#hourList) span { grid-row: 2; grid-column: span 2; }
+}
