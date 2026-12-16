@@ -1,5 +1,6 @@
 import type { Quality } from '../art/resolution.ts';
 import { element } from './display.ts';
+import { FrameMeter } from './frame-meter.ts';
 
 // Only local timings and the selected backend are displayed. No device
 // identifier or performance sample is transmitted to the game server.
@@ -10,9 +11,8 @@ export class Graphics {
   private overlay = element('performance');
   private canvas?: HTMLCanvasElement;
   private backend = '';
-  private previous = 0;
-  private total = 0;
-  private intervals: number[] = [];
+  private meter = new FrameMeter();
+  private firstFrame = true;
 
   constructor(change: (choice: string) => void) {
     const params = new URLSearchParams(location.search);
@@ -20,7 +20,8 @@ export class Graphics {
     if (option === 'cpu' || option === 'webgl') this.renderer.value = option;
     const quality = params.get('quality');
     if (quality === 'performance' || quality === 'native') this.resolution.value = quality;
-    this.show.checked = params.get('stats') === '1';
+    this.show.checked = params.get('stats') !== '0';
+    document.addEventListener('visibilitychange', () => this.meter.reset());
     this.show.onchange = () => { this.overlay.hidden = !this.show.checked; };
     window.addEventListener('keydown', event => {
       if (event.code === 'KeyP' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
@@ -53,9 +54,10 @@ export class Graphics {
       : software
         ? 'Your browser reports software rendering. Try Automatic or enable graphics acceleration in your browser.'
         : 'Adaptive balances detail and frame time. Native favors sharpness. Performance draws fewer pixels.';
-    this.previous = this.total = this.intervals.length = 0;
+    this.meter.reset();
+    this.firstFrame = true;
     this.overlay.hidden = !this.show.checked;
-    this.overlay.textContent = this.backend;
+    this.overlay.textContent = '— FPS · ' + this.backend;
     element('frameRate').textContent = '—';
     element('bufferSize').textContent = '';
     element('timing').textContent = 'Measuring frame times…';
@@ -63,24 +65,20 @@ export class Graphics {
 
   measure(time: number, latency: number) {
     if (!this.canvas) return;
-    const dt = this.previous ? time - this.previous : 0;
-    this.previous = time;
-    if (dt <= 0 || dt > 1000) {
-      this.total = this.intervals.length = 0;
+    // The first callback includes building the scene and compiling shaders.
+    // Start the play clock on the next callback, after that frame is drawn.
+    if (this.firstFrame) {
+      this.firstFrame = false;
       return;
     }
-    this.total += dt;
-    this.intervals.push(dt);
-    if (this.total < 1000) return;
-    const fps = Math.round(1000 * this.intervals.length / this.total);
-    this.intervals.sort((a, b) => a - b);
-    const p95 = this.intervals[Math.ceil(.95 * this.intervals.length) - 1];
+    const sample = this.meter.sample(time);
+    if (!sample) return;
+    const { fps, p95 } = sample;
     const size = this.canvas.width + ' × ' + this.canvas.height;
     element('frameRate').textContent = String(fps);
     element('bufferSize').textContent = size;
     element('timing').textContent = 'Frame p95 ' + p95.toFixed(1) + ' ms' +
       (latency ? ' · Last action ' + latency + ' ms' : '');
     this.overlay.textContent = fps + ' FPS · ' + this.backend;
-    this.total = this.intervals.length = 0;
   }
 }

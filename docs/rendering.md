@@ -12,7 +12,7 @@ Open **Esc → Graphics** to change the renderer or resolution in place. The gam
 
 On WebGL, **Adaptive** starts with a 1080p pixel budget and adjusts between 720p and 1440p after sustained frame-time changes. **Native** follows device resolution up to a 2× pixel ratio and a 3840 × 2160 pixel budget. **Performance** draws up to 720p and can scale down to 420,000 pixels. Known software WebGL uses at most 420,000 pixels outside Native. These limits affect the scene only. For a repeatable starting point, append `?renderer=webgl&quality=adaptive&stats=1` to the world URL. Use `&` to preserve existing parameters such as a manifest pin.
 
-Press **P** to toggle the frame rate and renderer. Graphics shows the actual drawing-buffer dimensions, the 95th percentile frame interval over roughly one second and the most recent time from submitting an action to receiving its verified result. FPS measures browser animation callbacks. Display refresh, simulation ticks and action latency are separate measurements. All graphics diagnostics stay in the browser.
+The on-screen FPS meter is visible by default. It starts sampling after the first scene draw and updates about four times per second using the most recent second of animation frames. Press **P** to toggle it or use `?stats=0` to start with it hidden. Graphics shows the actual drawing-buffer dimensions, the 95th percentile frame interval over roughly one second and the most recent time from submitting an action to receiving its verified result. FPS measures browser animation callbacks. Display refresh, simulation ticks and action latency are separate measurements. All graphics diagnostics stay in the browser.
 
 ## Movement under delay
 

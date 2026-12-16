@@ -266,7 +266,7 @@ nav button[aria-pressed="true"] { color: var(--warm); border-color: var(--warm);
   #performance { font-size: 10px; padding: 4px 6px; }
 }
 @media (max-height: 480px) {
-  #performance { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; }
+  #performance { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--top) + 42px); }
 }
 dialog section { padding: 16px 22px 23px; }
 dialog p + p { padding-top: 10px; }

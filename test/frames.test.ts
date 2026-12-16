@@ -4,6 +4,7 @@ import { genesis, step } from '../src/core/world.ts';
 import { PendingActions } from '../src/net/pending.ts';
 import { MotionTrack } from '../src/web/art/motion-track.ts';
 import { Resolution } from '../src/web/art/resolution.ts';
+import { FrameMeter } from '../src/web/ui/frame-meter.ts';
 
 const move = { type: 'move', dx: 0, dz: -100, pace: 'run' } as const;
 const take = { type: 'take', target: 'water0' } as const;
@@ -90,4 +91,18 @@ test('adaptive resolution ignores short stalls, has bounded tiers and recovers s
   assert.equal(resolution.budget('native', 6, .1, pixels), 3840 * 2160);
   for (let i = 0; i < 100; i++) pixels = resolution.budget('performance', 7, .04, pixels);
   assert.equal(pixels, 420_000);
+});
+
+test('FPS follows the rolling display interval, updates during play and resets after switching views', () => {
+  const meter = new FrameMeter();
+  for (let t = 0; t < 250; t += 10) assert.equal(meter.sample(t), undefined);
+  assert.deepEqual(meter.sample(250), { fps: 100, p95: 10 });
+  for (let t = 275; t < 1250; t += 25) meter.sample(t);
+  assert.deepEqual(meter.sample(1250), { fps: 40, p95: 25 });
+  assert.deepEqual(meter.sample(2500), { fps: 1, p95: 1250 });
+  meter.reset();
+  assert.equal(meter.sample(10000), undefined);
+  assert.equal(meter.sample(10000), undefined);
+  for (let t = 10010; t <= 10200; t += 10) meter.sample(t);
+  assert.deepEqual(meter.sample(10250), { fps: 84, p95: 10 });
 });

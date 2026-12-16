@@ -1,5 +1,6 @@
 """Check held movement under simulated delay on an empty loopback Pinefall world."""
 import argparse
+import re
 import shutil
 
 from playwright.sync_api import expect, sync_playwright
@@ -44,7 +45,7 @@ def main():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.add_init_script(DELAY)
-        page.goto(f"http://127.0.0.1:{args.port}/?name=ViewQA&renderer=cpu&stats=1")
+        page.goto(f"http://127.0.0.1:{args.port}/?name=ViewQA&renderer=cpu")
         expect(page.locator("#count")).to_have_text("1 online", timeout=25000)
         page.wait_for_timeout(1250)
         page.evaluate("window.samples = []")
@@ -65,6 +66,13 @@ def main():
             raise RuntimeError("Missing observations during test")
         if moved < 29 or samples[-1]["dz"] != 0 or len(samples) < 44:
             raise RuntimeError("Interrupted movement or failed to stop after release")
+        meter = page.locator("#performance")
+        expect(meter).to_be_visible()
+        expect(meter).to_have_text(re.compile(r"\d+ FPS · CPU"))
+        page.keyboard.press("p")
+        expect(meter).to_be_hidden()
+        page.keyboard.press("p")
+        expect(meter).to_be_visible()
         browser.close()
 
 
