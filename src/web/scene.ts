@@ -1,8 +1,10 @@
 import {
   Box3, DirectionalLight, FogExp2, HemisphereLight, Mesh, Object3D,
-  BasicShadowMap, PerspectiveCamera, Ray, Scene, Vector3, WebGLRenderer
+  PerspectiveCamera, Ray, Scene, Vector3
 } from 'three';
 import type { Point, State, Terrain } from '../core/types.ts';
+import { GpuView, softwareRendering, type WorldView } from './art/view.ts';
+import { RasterView } from './art/raster.ts';
 import { Avatar, supplyCrate } from './art/actors.ts';
 import { seeded } from './art/geometry.ts';
 import { contactShadow, ground, horizon, meadow, sky } from './art/landscape.ts';
@@ -23,7 +25,7 @@ function release(root: Object3D) {
 
 /** Stateless with respect to game rules. Only transient animation and camera data live here. */
 export class WorldScene {
-  private readonly renderer: WebGLRenderer;
+  private readonly renderer: WorldView;
   private readonly stage = new Scene();
   private readonly camera = new PerspectiveCamera(55, 1, .075, 490);
   private readonly sun = new DirectionalLight(0xffe1a2, 2.88);
@@ -37,21 +39,13 @@ export class WorldScene {
   private width = 0;
   private height = 0;
   private time = 0;
-  private samples = 0;
-  private cost = 0;
-  private pixelBudget = 2_000_000;
+  private scale = 0;
   private cameraY = 0;
   private following?: Avatar;
 
   constructor(canvas: HTMLCanvasElement, terrain: Terrain) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    // Opaque front-to-back draw order avoids shading distant scenery behind buildings.
-    this.renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = BasicShadowMap;
-    // Static props cast shadows once. Players and loot have movable contact shadows.
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
+    const software = softwareRendering();
+    canvas.dataset.renderer = software ? 'cpu' : 'webgl';
     this.sun.castShadow = true;
     this.sun.position.set(70, 82, 26);
     this.sun.shadow.mapSize.setScalar(2048);
@@ -62,9 +56,11 @@ export class WorldScene {
     this.sun.shadow.normalBias = .063;
     this.sun.shadow.bias = -.0003;
     this.stage.fog = new FogExp2(0xffe6bd, .012);
-    const { clouds, mountains } = horizon();
+    const { clouds, mountains } = horizon(software);
+    const floor = ground(terrain);
+    const foliage = meadow(terrain.radius / 1000, software);
     this.stage.add(this.sun, new HemisphereLight(0xfff5e9, 0x93a6bf, 1.899),
-      this.sky, mountains, clouds, ground(terrain), ...meadow(terrain.radius / 1000));
+      this.sky, mountains, clouds, floor, ...foliage);
     const rng = seeded(143);
     for (const obstacle of terrain.obstacles) {
       const mesh = landmark(obstacle, rng);
@@ -79,6 +75,13 @@ export class WorldScene {
     marker.castShadow = true;
     this.blockers.push({ mesh: marker, box: new Box3().setFromObject(marker) });
     this.stage.add(marker);
+    if (software) {
+      floor.geometry.computeBoundingBox();
+      this.renderer = new RasterView(canvas, floor, floor.material.map!.image as HTMLCanvasElement,
+        [mountains, clouds, ...foliage, ...this.blockers.map(b => b.mesh)]);
+    } else {
+      this.renderer = new GpuView(canvas, this.stage);
+    }
   }
 
   render(state: State, selfId: string, yaw: number, pitch: number, dt: number) {
@@ -113,7 +116,7 @@ export class WorldScene {
     const self = this.avatars.get(selfId);
     if (self) this.frame(self, yaw, pitch, dt);
     this.sky.position.copy(this.camera.position);
-    this.renderer.render(this.stage, this.camera);
+    this.renderer.render(this.camera, this.avatars.values(), this.supplies.values());
   }
 
   /** Project the visible avatar pose rather than the most recent discrete simulation tick. */
@@ -160,29 +163,15 @@ export class WorldScene {
 
   private resize(dt: number) {
     // Tune only the 3D back buffer. HUD, projection and input always use CSS pixels.
-    // Ignore startup shader compilation. Hysteresis keeps resizing off the hot path.
-    if (this.time > .5 && dt > 0 && dt < .5) {
-      this.cost += dt;
-      if (++this.samples === 12) {
-        const average = this.cost / this.samples;
-        const current = this.renderer.domElement.width * this.renderer.domElement.height;
-        let budget = this.pixelBudget;
-        if (average > .047 && current > 430_000) budget = Math.max(420_000, current * .034 / average);
-        if (average < .021 && current > this.pixelBudget * .96) budget = Math.min(2_000_000, budget * 1.25);
-        if (budget !== this.pixelBudget) {
-          this.pixelBudget = budget;
-          this.width = 0;
-        }
-        this.cost = this.samples = 0;
-      }
-    }
+    const budget = this.renderer.pixelBudget(this.time, dt);
     const { clientWidth, clientHeight } = this.renderer.domElement;
     const width = Math.max(1, clientWidth), height = Math.max(1, clientHeight);
-    if (width === this.width && height === this.height) return;
+    const scale = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(budget / (width * height)));
+    if (width === this.width && height === this.height && scale === this.scale) return;
     this.width = width;
     this.height = height;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5, Math.sqrt(this.pixelBudget / (width * height))));
-    this.renderer.setSize(width, height, false);
+    this.scale = scale;
+    this.renderer.resize(width, height, scale);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }

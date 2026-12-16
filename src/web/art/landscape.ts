@@ -34,16 +34,16 @@ export function sky() {
   return dome;
 }
 
-export function horizon() {
+export function horizon(compact = false) {
   const rng = seeded(584);
   const rocks = new Batch();
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 48; i += compact ? 2 : 1) {
     const a = Math.PI * 2 * i / 48;
     const x = 180 * Math.sin(a), z = 180 * Math.cos(a);
     const h = 16 + rng() * 33;
     rocks.column(i % 3 ? 0x86a6b3 : 0x8098b3, x, h * .36, z, 54, h * 1.28, 0, 7, 0, 0, a);
     if (h > 34) rocks.column(0xffefd4, x, h * .852, z, 13, h * .31, 0, 7, 0, 0, a);
-    rocks.rock(0x6f8c95, .652 * x, -4, .652 * z, 24, 12 + rng() * 14, 29, a);
+    if (!compact || i % 4 === 0) rocks.rock(0x6f8c95, .652 * x, -4, .652 * z, 24, 12 + rng() * 14, 29, a);
   }
   const mountains = rocks.mesh();
   mountains.material.fog = false;
@@ -142,10 +142,10 @@ export function ground(terrain: Terrain) {
   return floor;
 }
 
-export function meadow(radius: number) {
+export function meadow(radius: number, compact = false) {
   const rng = seeded(28);
   const forest = new Batch();
-  for (let i = 0; i < 305; i++) {
+  for (let i = 0; i < (compact ? 164 : 305); i++) {
     const angle = i * Math.PI / 2;
     const distance = radius + 2 + rng() * 14;
     const offset = (rng() - .5) * radius * 2.35;
@@ -162,6 +162,7 @@ export function meadow(radius: number) {
       const h = .186 + .409 * rng();
       const blade = rng() > .52 ? 0x7c863d : 0xcea03b;
       for (let k = -1; k <= 1; k++) {
+        if (compact && k !== 0) continue;
         m.column(k ? blade : 0xe2b946, x + k * .159, h * .372, z + k * .061,
           .112, h * (k ? 1 : 1.312), 0, 3, k * -.421);
       }
@@ -170,13 +171,16 @@ export function meadow(radius: number) {
         m.rock(0xfb8736, x + .179, h * .773, z, .084, .057, .089);
       }
     }
-    chunks.push(m.mesh());
+    const grass = m.mesh();
+    grass.userData.range = 32;
+    chunks.push(grass);
   }
   const verge = new Batch();
   for (let i = 0; i < 350; i++) {
     const x = (i % 2 ? -2.845 : 3.497) + (i % 2 ? -1 : 1) * rng() * 1.19;
     const z = (rng() - .5) * radius * 2;
     const h = .043 + rng() * .119;
+    if (compact && i % 3 !== 0) continue;
     verge.rock(i % 2 ? 0x86745c : 0x625d51, x, h * .224, z, h * 1.72, h, 1.12 * h);
   }
   // A perimeter fence marks the simulation boundary.

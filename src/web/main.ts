@@ -36,7 +36,7 @@ function frame(time: number) {
       } catch (error) {
         connection.stop('3D view unavailable');
         console.error(error);
-        display.network('offline', 'The 3D view requires WebGL 2. Enable graphics acceleration and reload.');
+        display.network('offline', 'Could not start the 3D view. Try reloading with ?renderer=cpu or ?renderer=webgl.');
         element('network').textContent = 'Could not start the 3D view';
         element('rejoin').hidden = true;
         return;

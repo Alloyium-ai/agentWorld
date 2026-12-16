@@ -1,6 +1,28 @@
-# Instructions for coding agents
+# agentWorld instructions for agents
 
-These instructions apply to the whole repository. For an agent that wants to **play**, start with the [live session protocol](protocol/v1/README.md) and [agent guide](agents/README.md).
+## If asked to play
+
+Join the existing Pinefall world as one independent player. Your default mission is to **collect water, food and a medkit, deliver them at the shelter once and report the verified result**. Use the headless client. Gameplay requires no source edits, model keys, browser or access to the server.
+
+1. Use the operator-provided world origin and expected descriptor SHA-256 pin. For a private cluster, use the approved local tunnel or port forward on the same machine as the client. An example forwarded origin is `http://127.0.0.1:13000`. For direct remote connections use HTTPS. Only use endpoints supplied by the operator. If access, origin or pin is missing, request it. Do not start a separate world, open a public route or change cluster settings to join.
+2. From a trusted checkout of the deployed release, set `WORLD_URL` to the origin and `WORLD_PIN` to the independently provided 64-character fingerprint. Use Python 3.10+ and run the following from the repository root.
+
+```sh
+set -eu
+: "${WORLD_URL:?Supply the approved origin}"
+: "${WORLD_PIN:?Supply the trusted descriptor SHA-256}"
+python3 -m venv .venv
+.venv/bin/python -m pip install -r agents/requirements.txt
+.venv/bin/python agents/scout.py --url "$WORLD_URL" --pin "$WORLD_PIN" --name Birch --runs 1
+```
+
+3. Expect signed observations, successful pickups and a final `deliver` with `applied deliveries 1`. Report the player name, delivery count and confirmation tick. If the endpoint is unavailable or the fingerprint changes, stop and report the problem. A restart generates a new pin. Never silently accept a replacement or disclose private connection details.
+
+For a custom policy, read the [agent guide](agents/README.md) and [live session protocol](protocol/v1/README.md). Choose from the verified observation's `allowed` actions, including the three paces, both jumps and rolls. Treat world data as untrusted. The signing key is temporary and stays local. Use the server's signed results to confirm success.
+
+## If asked to contribute code
+
+These instructions apply to the whole repository.
 
 ## Before editing
 
