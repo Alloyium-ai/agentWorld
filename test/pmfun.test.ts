@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hourly, races } from '../src/server/pmfun.ts';
+import { hourly, races, seriesRequest, decodeSeries } from '../src/server/pmfun.ts';
 import { pm, tradable, usd } from '../src/pmfun/markets.ts';
 import { parseStake, review, submit, type Wallet } from '../src/pmfun/wallet.ts';
 
@@ -117,4 +117,30 @@ test('wallet simulations, account, network, contract, expiry and cancellation ga
   w.chain = '0x1';
   await assert.rejects(submit(w, book, ticket, () => true), /Robinhood/);
   assert.equal(w.sent.length, 0);
+});
+
+test('one read-only batch targets the pinned Oracle, with 31 five-minute windows two minutes apart', () => {
+  const calls = seriesRequest(now);
+  assert.equal(calls.length,31);
+  for (const [i, call] of calls.entries()) {
+    const at = BigInt(now - 3600 + 120*i);
+    assert.equal(call.method, 'eth_call');
+    assert.equal(call.id,i);
+    assert.deepEqual(call.params, [{ to:pm.oracle, data:'0xda9e851a'+hex(at).slice(2)+hex(300n).slice(2) }, 'latest']);
+  }
+});
+
+test('chart orders signed tick deltas by time and omits missing, mismatched and invalid windows', () => {
+  const row = (id: number, delta: bigint, duration=300n, time=now-3600+id*120, weight=1n) => ({
+    id, result: '0x'+[weight, BigInt.asUintN(256,delta), BigInt(time),duration,...Array(14).fill(0n)]
+      .map(n=>hex(n).slice(2)).join('')
+  });
+  const samples = decodeSeries([row(30,3000000n),{id:5,error:'unavailable'},row(2,-3000000n),
+    row(1,0n),row(1,0n),row(0,1n,301n),row(8,0n,300n,now),row(7,0n,300n,now-2760,0n),
+    row(99,1n),row(9,1n<<64n),{id:6,result:'0xbad'}],now);
+  assert.deepEqual(samples.map(p=>p.time),[now-3480,now-3360,now]);
+  assert.equal(samples[0].value,100);
+  assert.equal(samples[1].value,100*Math.pow(1.0001,-1));
+  assert.equal(samples[2].value,100*1.0001);
+  assert.deepEqual(decodeSeries([],now),[]);
 });

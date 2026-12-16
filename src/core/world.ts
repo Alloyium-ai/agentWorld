@@ -1,4 +1,5 @@
 import { archipelago, islandLoot, layout, shelterAt, timber } from './islands.ts';
+import { atDoor, lounge } from './lounge.ts';
 import { placeLoot, terrain } from './map.ts';
 import {
   exampleDirection, finishTick, motion, rollStep, startTick, stride, validDirection, walkable
@@ -188,6 +189,7 @@ class Take extends ActionRule<'take'> {
   }
 
   choices(context: Context): Request<'take'>[] {
+    if (context.player.room) return [];
     const choices: Request<'take'>[] = context.state.loot.filter(loot => this.check(context, loot) === 'applied')
       .map(loot => ({ type: this.type, target: loot.id }));
     if (context.state.forest && !context.player.harvesting) {
@@ -207,7 +209,7 @@ class Take extends ActionRule<'take'> {
 
   onGroundMove(context: Context) {
     const { state, player } = context;
-    if (!player.grounded || player.y !== 0 || (!player.dx && !player.dz)) return;
+    if (player.room || !player.grounded || player.y !== 0 || (!player.dx && !player.dz)) return;
     for (const loot of state.loot) {
       if (this.check(context, loot) === 'applied' && crossesSupply(player, loot)) {
         this.collect(context, loot);
@@ -216,6 +218,7 @@ class Take extends ActionRule<'take'> {
   }
 
   protected apply(context: Context, { target }: Request<'take'>): Status {
+    if (context.player.room) return 'unavailable';
     if (context.state.forest && target.startsWith('log-')) {
       if (context.player.harvesting) return 'unavailable';
       const status = treeStatus(context, target);
@@ -254,10 +257,37 @@ class Use extends ActionRule<'use'> {
   }
 }
 
+class Visit extends ActionRule<'visit'> {
+  readonly type = 'visit';
+
+  choices({ player }: Context): Request<'visit'>[] {
+    if (player.wood === undefined || !player.grounded || player.y || player.harvesting) return [];
+    if (player.room) return [{ type: 'visit', destination: 'street' }];
+    return atDoor(player) ? [{ type: 'visit', destination: lounge.id }] : [];
+  }
+
+  protected apply(context: Context, { destination }: Request<'visit'>): Status {
+    const { player } = context;
+    const offer = this.choices(context)[0];
+    if (!offer || offer.destination !== destination) return 'unavailable';
+    if (player.room) {
+      Object.assign(player, player.room.returnTo);
+      delete player.room;
+    } else {
+      player.room = { id: lounge.id, returnTo: { x: player.x, z: player.z } };
+      const spot = lounge.arrivals.find(pad => context.state.players.every(other =>
+        !other.room || other.id === player.id || distanceSquared(other, pad) > 1_000 ** 2));
+      Object.assign(player, spot ?? lounge.arrival);
+    }
+    return 'applied';
+  }
+}
+
 class Deliver extends ActionRule<'deliver'> {
   readonly type = 'deliver';
 
   private check(player: Player): Status {
+    if (player.room) return 'unavailable';
     if (!near(player, player.wood === undefined ? terrain.shelter : shelterAt(archipelago, player))) return 'out_of_range';
     return supplies.every(item => player.pack[item] > 0) ? 'applied' : 'incomplete_pack';
   }
@@ -280,7 +310,7 @@ class Deliver extends ActionRule<'deliver'> {
 // A missing implementation for a new action is a compile-time error.
 const actions = {
   move: new Move(), jump: new Jump(), roll: new Roll(),
-  take: new Take(), use: new Use(), deliver: new Deliver()
+  visit: new Visit(), take: new Take(), use: new Use(), deliver: new Deliver()
 } satisfies { [K in Action['type']]: ActionRule<K> };
 const actionRules = Object.values(actions);
 
@@ -304,7 +334,7 @@ const spawnPads = Array.from({ length: 7 }, (_, row) =>
 
 function spawn(players: Player[], identity: Pick<Player, 'id' | 'name' | 'kind'>): Player {
   const position = spawnPads.find(pad =>
-    players.every(other => other.id === identity.id || distanceSquared(other, pad) > 1_000 ** 2)
+    players.every(other => other.room || other.id === identity.id || distanceSquared(other, pad) > 1_000 ** 2)
   ) ?? terrain.spawn;
   const { id, name, kind } = identity;
   return {
@@ -375,7 +405,7 @@ export function step(previous: State, inputs: Input[]): Step {
       if (!previous.players.some(p => p.id === player.id)) continue;
       if (--player.health > 0) continue;
       const reset = spawn(state.players, player);
-      if (state.forest) { player.wood = 0; delete player.harvesting; }
+      if (state.forest) { player.wood = 0; delete player.harvesting; delete player.room; }
       Object.assign(player, reset, { deaths: player.deaths + 1, runs: player.runs });
     }
   }

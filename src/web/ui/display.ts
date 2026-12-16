@@ -1,3 +1,4 @@
+import { lounge } from '../../core/lounge.ts';
 import { biomes } from '../art/coast.ts';
 import { onShore } from '../../core/islands.ts';
 import type { Action, Island, Outcome, Player, Point, State, Terrain } from '../../core/types.ts';
@@ -8,6 +9,7 @@ import { islandAt } from './chart.ts';
 import { Cartography } from './cartography.ts';
 import { casinoDoor, colors, directions, distance, items, meters, navigate, type Route } from './navigation.ts';
 
+const atExit = (p: Player) => !!p.room && distance(p, lounge.exit) <= 1800;
 const formatter = new Intl.ListFormat('en-GB');
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -50,6 +52,7 @@ class Locator {
     const foot = scene.project(me, 0);
     const placed: Array<{ x: number; y: number; width: number }> = [];
     const marker = (point: Point, height: number, id: string, symbol: string, text: string) => {
+      if (me.room && !id.startsWith('p:')) return;
       const pos = scene.project(point, height);
       if (!pos.visible || pos.y < 48 || pos.y > innerHeight - 95) return;
       // Keep the third-person avatar and neighboring name tags readable.
@@ -82,7 +85,7 @@ class Locator {
       tag.style.translate = Math.round(x) + 'px ' + Math.round(y) + 'px';
     };
     for (const p of state.players) {
-      if (p.id !== me.id && distance(p, me) <= 25_000) {
+      if (p.room?.id === me.room?.id && p.id !== me.id && distance(p, me) <= 25_000) {
         marker(p, 2.25, 'p:' + p.id, p.kind === 'agent' ? 'robot' : 'people', p.name);
       }
     }
@@ -140,6 +143,7 @@ export class Display {
   private places = new Map<Island, HTMLButtonElement>();
 
   constructor(use: (action: Action) => void) {
+    element('exitLounge').onclick = () => use({ type: 'visit', destination: 'street' });
     element('help').onclick = () => this.open('controls');
     element('players').onclick = () => this.open('roster');
     element('map').onclick = () => this.open('valley');
@@ -191,7 +195,10 @@ export class Display {
   }
 
   interact(use: (action: Action) => void) {
-    if (this.route?.casino) this.casino.enter();
+    if (this.previous?.room) {
+      if (atExit(this.previous)) use({ type: 'visit', destination: 'street' });
+      else this.casino.enter();
+    } else if (this.route?.casino) use({ type: 'visit', destination: lounge.id });
     else if (this.route?.interact) use(this.route.interact);
     else if (this.route && this.previous) this.notify(directions(this.route, this.previous));
   }
@@ -204,6 +211,7 @@ export class Display {
 
   result(result: Outcome, action: Action) {
     if (action.type === 'move') return;
+    if (action.type === 'visit' && result.status === 'applied') this.notify('');
     if (result.status !== 'applied') {
       this.notify(failures[result.status] ?? 'Action rejected');
     } else if (action.type === 'deliver') {
@@ -230,7 +238,7 @@ export class Display {
     label('count', state.players.length + ' online');
     element('players').setAttribute('aria-label', 'Players online, ' + state.players.length);
     // Keep the list stable while someone is reading it or scrolling it.
-    const key = JSON.stringify(state.players.map(p => [p.id, p.name, p.runs, p.kind]));
+    const key = JSON.stringify(state.players.map(p => [p.id, p.name, p.runs, p.kind, p.room?.id]));
     if (key === this.rosterKey) return;
     this.rosterKey = key;
     element('names').replaceChildren(...state.players.map(p => {
@@ -238,7 +246,7 @@ export class Display {
       const runs = document.createElement('b');
       runs.textContent = String(p.runs);
       row.append(icon(p.kind === 'agent' ? 'robot' : 'people'),
-        p.name + (p.id === me.id ? ' (you)' : p.kind === 'agent' ? ' (agent)' : ''), runs);
+        p.name + (p.id === me.id ? ' (you)' : p.kind === 'agent' ? ' (agent)' : '') + (p.room ? ' · KAI bar' : ''), runs);
       return row;
     }));
   }
@@ -280,6 +288,7 @@ export class Display {
       const atlas = element('atlas');
       atlas.setAttribute('aria-label', 'North-up Tidelands map. Choose an island here or use the destination buttons.');
       atlas.onclick = event => {
+        if (this.previous?.room) return;
         const box = atlas.getBoundingClientRect();
         const zone = islandAt((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height, terrain);
         if (zone) this.places.get(zone)?.click();
@@ -321,6 +330,22 @@ export class Display {
       button.dataset.here = String(route.local === i);
       button.setAttribute('aria-pressed', String(this.selected === i));
     }
+    const inside = !!me.room;
+    if (this.previous?.room?.id !== me.room?.id) {
+      document.body.classList.toggle('indoors', inside);
+      const title = inside ? 'KAI · PMfun Casino' : 'Tidelands';
+      document.title = title + ' · agentWorld';
+      label('guideTitle', title);
+      element('scene').setAttribute('aria-label', title + ' · Third-person view');
+      element('map').setAttribute('aria-label', inside ? 'Open casino floor plan' : 'Open Tidelands map');
+      element('map').title = inside ? 'Casino floor plan (M)' : 'Island map (M)';
+      element('atlas').setAttribute('aria-label', inside ? 'Bar to the north, exit to Pinefall to the south.'
+        : 'North-up Tidelands map. Choose an island here or use the destination buttons.');
+    }
+    if (inside) {
+      label('where', 'KAI · PMfun Casino');
+      return;
+    }
     label('where', route.local.name + ' · ' + biomes[route.local.climate].title);
     if (this.previous && me.wood! > this.previous.wood!) this.notify('Gathered +' + map.harvest.yield + ' wood');
     label('wood', me.harvesting ? 'Cutting · ' + Math.max(0, me.harvesting.finish - state.tick) * 100 + ' ms'
@@ -359,10 +384,10 @@ export class Display {
       'Find ' + formatter.format(needed) + '.');
     document.querySelectorAll('.segments i').forEach((node, i) => node.classList.toggle('filled', i < progress));
     const interact = element('interact');
-    if (!route.casino) this.casino.leave();
-    interact.hidden = !route.interact && !route.casino;
-    if (interact.lastElementChild!.textContent !== route.prompt) interact.lastElementChild!.textContent = route.prompt;
-    label('destination', directions(route, me));
+    const prompt = me.room ? (atExit(me) ? 'Exit to Pinefall' : 'PMfun markets') : route.prompt;
+    interact.hidden = !me.room && !route.interact && !route.casino;
+    if (interact.lastElementChild!.textContent !== prompt) interact.lastElementChild!.textContent = prompt;
+    label('destination', me.room ? 'E opens the market board. X returns to Pinefall.' : directions(route, me));
     this.players(state, me);
     this.previous = me;
   }

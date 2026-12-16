@@ -1,5 +1,5 @@
 import {
-  Box3, DirectionalLight, FogExp2, HemisphereLight, Mesh, Object3D,
+  Box3, DirectionalLight, FogExp2, HemisphereLight, Mesh,
   PerspectiveCamera, Ray, Scene, Vector3
 } from 'three';
 import { onShore, regionAt } from '../core/islands.ts';
@@ -9,22 +9,11 @@ import { GpuView, softwareRendering, type WorldView } from './art/view.ts';
 import type { Quality } from './art/resolution.ts';
 import { RasterView } from './art/raster.ts';
 import { Avatar, supplyCrate } from './art/actors.ts';
-import { seeded } from './art/geometry.ts';
+import { Interior } from './art/interior.ts';
+import type { Board } from '../pmfun/markets.ts';
+import { release, seeded } from './art/geometry.ts';
 import { contactShadow, ground, horizon, meadow, sky } from './art/landscape.ts';
 import { landmark, shelter } from './art/settlement.ts';
-
-function release(root: Object3D) {
-  root.traverse(object => {
-    if (object instanceof Mesh) {
-      object.geometry.dispose();
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      for (const material of materials) {
-        material.map?.dispose();
-        material.dispose();
-      }
-    }
-  });
-}
 
 /** Stateless with respect to game rules. Only transient animation and camera data live here. */
 export class WorldScene {
@@ -51,6 +40,7 @@ export class WorldScene {
   private scale = 0;
   private cameraY = 0;
   private following?: Avatar;
+  private interior?: Interior;
 
   constructor(canvas: HTMLCanvasElement, terrain: Terrain, choice: string) {
     const software = softwareRendering(choice);
@@ -150,20 +140,37 @@ export class WorldScene {
     if (changed) this.renderer.invalidate();
   }
 
-  render(state: State, selfId: string, yaw: number, pitch: number, dt: number) {
-    this.resize(dt);
+  render(state: State, selfId: string, yaw: number, pitch: number, dt: number, board?: Board) {
+    const inside = !!state.players.find(p => p.id === selfId)?.room;
+    this.resize(dt, inside);
     this.time += dt;
+    if (inside) {
+      this.interior ??= new Interior(this.renderer);
+      this.interior.render(state, selfId, yaw, pitch, dt, this.time, board);
+      return;
+    }
+    if (this.interior) {
+      this.interior.dispose();
+      this.interior = undefined;
+      this.renderer.invalidate();
+      for (const actor of this.avatars.values()) {
+        this.stage.remove(actor);
+        release(actor);
+      }
+      this.avatars.clear();
+    }
     if (this.terrain.layout && this.lastTick !== state.tick) {
       this.stream(state, state.players.find(p => p.id === selfId)!);
       this.lastTick = state.tick;
     }
     for (const [id, actor] of this.avatars) {
-      if (state.players.some(p => p.id === id)) continue;
+      if (state.players.some(p => !p.room && p.id === id)) continue;
       this.stage.remove(actor);
       this.avatars.delete(id);
       release(actor);
     }
     for (const player of state.players) {
+      if (player.room) continue;
       let actor = this.avatars.get(player.id);
       if (!actor) {
         actor = new Avatar(player, contactShadow());
@@ -199,11 +206,11 @@ export class WorldScene {
 
   /** Project the visible avatar pose rather than the most recent discrete simulation tick. */
   project(point: Point, height: number) {
-    const actor = 'id' in point && typeof point.id === 'string' ? this.avatars.get(point.id) : undefined;
+    const actor = 'id' in point && typeof point.id === 'string' ? (this.interior?.avatars ?? this.avatars).get(point.id) : undefined;
     const x = actor?.position.x ?? point.x / 1000;
     const z = actor?.position.z ?? point.z / 1000;
     const elevation = actor ? actor.position.y + actor.tagOffset : 0;
-    this.v.set(x, elevation + height, z).project(this.camera);
+    this.v.set(x, elevation + height, z).project(this.interior?.camera ?? this.camera);
     return {
       x: (.5 + .5 * this.v.x) * this.width, y: (.5 - .5 * this.v.y) * this.height,
       visible: this.v.z >= -1 && this.v.z < 1 && Math.abs(this.v.x) <= 1 && Math.abs(this.v.y) <= 1
@@ -211,6 +218,7 @@ export class WorldScene {
   }
 
   dispose() {
+    this.interior?.dispose();
     release(this.stage);
     this.sun.shadow.dispose();
     this.renderer.dispose();
@@ -239,9 +247,12 @@ export class WorldScene {
     }
   }
 
-  private resize(dt: number) {
+  private resize(dt: number, inside: boolean) {
     // Tune only the 3D back buffer. HUD, projection and input always use CSS pixels.
-    const budget = this.renderer.pixelBudget(this.time, dt, this.quality);
+    // The indoor backdrop is cached between camera moves. Spend the extra
+    // pixels on readable market text when the CPU renderer has headroom.
+    const budget = inside && this.compact && this.quality !== 'performance'
+      ? 640_000 : this.renderer.pixelBudget(this.time, dt, this.quality);
     const { clientWidth, clientHeight } = this.renderer.domElement;
     const width = Math.max(1, clientWidth), height = Math.max(1, clientHeight);
     const scale = Math.min(window.devicePixelRatio, 2, Math.sqrt(budget / (width * height)));

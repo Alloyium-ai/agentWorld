@@ -4,6 +4,7 @@ import schema from '../../protocol/v1/input.schema.json' with { type: 'json' };
 import savedSchema from '../../protocol/v1/input-1.2.schema.json' with { type: 'json' };
 import { profileMessage, type Envelope, type Observation, type Request } from '../net/protocol.ts';
 import type { Input, Player, State } from '../core/types.ts';
+import { venueDigest } from '../core/replay.ts';
 import { allowed, genesis, rules, step } from '../core/world.ts';
 
 const valid = new Ajv2020({ strict: true }).compile<Request>(schema);
@@ -168,6 +169,6 @@ export class Referee {
       if (previous) Object.assign(player, previous, { id: player.id, name: player.name, kind: player.kind });
     }
     const hints = next.state.players.map(p => [p.id, allowed(next.state, p.id)]);
-    return { manifest: this.#manifest, ...next, allowed: Object.fromEntries(hints) };
+    return { manifest: this.#manifest, ...next, ...(next.state.forest && { venueDigest }), allowed: Object.fromEntries(hints) };
   }
 }

@@ -131,7 +131,7 @@ export function chart(canvas: HTMLCanvasElement, state: State, me: Player, terra
     c.fillText('▲ N',0,-221);
   }
   for (const p of state.players) {
-    if (p.id === me.id) continue;
+    if (p.room || p.id === me.id) continue;
     dot(x(p),z(p),4.5,'#14242a'); dot(x(p),z(p),3,'#fff');
   }
   c.translate(x(me),z(me)); c.rotate(yaw);

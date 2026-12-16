@@ -168,6 +168,7 @@ export class Scavenger implements Policy {
     }
     const player = state.players.find(p => p.id === selfId);
     if (!player || player.rollTicks > 1) return null;
+    if (player.room) return player.grounded ? { type: 'visit', destination: 'street' } : null;
     if (player.health <= 35) {
       const item = supplies.find(item => player.pack[item] > 0);
       if (item) {

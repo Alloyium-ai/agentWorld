@@ -1,23 +1,9 @@
+import { venueRules } from './lounge.ts';
+import { canonical } from './canonical.ts';
 import { archipelago } from './islands.ts';
 import { createHash } from 'node:crypto';
 import type { Input, State, Step } from './types.ts';
 import { genesis, rules, step, terrain } from './world.ts';
-
-// All object keys in the simulation contract are named ASCII fields. Arrays
-// retain their order, including order of admission, loot sites and inputs.
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_, field) => {
-    if (typeof field === 'number' && !Number.isSafeInteger(field)) {
-      throw new TypeError('A replay number must be a safe integer');
-    }
-    if (field && typeof field === 'object' && !Array.isArray(field)) {
-      const sorted: Record<string, unknown> = Object.create(null);
-      for (const key of Object.keys(field).sort()) sorted[key] = field[key];
-      return sorted;
-    }
-    return field;
-  });
-}
 
 function digest(value: unknown): string {
   return createHash('sha256').update(canonical(value), 'utf8').digest('hex');
@@ -32,11 +18,16 @@ export const rulesDigest = digest(['agentWorld/survival/3', rules, terrain, gene
 
 export const islandDigest = digest(['agentWorld/tidelands/1', rules, archipelago, genesis(true)]);
 
+// Version the optional room extension separately. No legacy action sequence
+// changes hash. The first visit binds this extension to the replay chain.
+export const venueDigest = digest(venueRules);
+
 /** Offline replay of already admitted inputs. No transport or wall clock required. */
 export class Replay {
   #state: State;
   #hash: string;
   #rules: string;
+  #venue = false;
 
   constructor(islands = false) {
     this.#state = genesis(islands);
@@ -50,10 +41,14 @@ export class Replay {
 
   advance(inputs: Input[], expectedHash?: string): Step {
     const next = step(this.#state, inputs);
-    const actual = digest([this.#rules, this.#hash, inputs, next.state, next.results]);
+    const bind = !this.#venue && inputs.some(i => i.type === 'act' && i.action.type === 'visit');
+    const bound = bind ? digest([this.#rules, venueDigest]) : this.#rules;
+    const actual = digest([bound, this.#hash, inputs, next.state, next.results]);
     if (expectedHash !== undefined && expectedHash !== actual) {
       throw new Error(`Replay diverged at tick ${next.state.tick}. Expected ${expectedHash}, got ${actual}`);
     }
+    this.#rules = bound;
+    this.#venue ||= bind;
     this.#state = next.state;
     this.#hash = actual;
     return structuredClone(next);

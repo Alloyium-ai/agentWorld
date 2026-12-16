@@ -38,6 +38,7 @@ export type Player = Point & {
   health: number;
   pack: Record<Supply, number>;
   runs: number; deaths: number;
+  room?: { id: 'kai-v1'; returnTo: Point };
   wood?: number; harvesting?: { target: string; finish: number };
 };
 export type State = { forest?: Record<string, number>; tick: number; players: Player[]; loot: Loot[] };
@@ -46,6 +47,7 @@ export type Action =
   | { type: 'jump'; power: JumpPower; dx: number; dz: number; pace?: Pace }
   | { type: 'roll'; dx: number; dz: number }
   | { type: 'take'; target: string }
+  | { type: 'visit'; destination: 'kai-v1' | 'street' }
   | { type: 'deliver' }
   | { type: 'use'; item: Supply };
 export type Input =

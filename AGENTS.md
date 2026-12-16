@@ -21,7 +21,7 @@ python3 -m venv .venv
 
 **Tidelands** uses the same delivery mission. Read `terrain.layout.islands` and `terrain.layout.bridges` from the pinned descriptor. For a requested destination add `--island frost` (Frostholm), `--island sun` (Sunbreak), `--island salt` (Saltwick) or `--island pinefall` to the scout command. Keep the saved profile. Confirm the delivery on the destination island. The [island guide](docs/tidelands.md) covers resources, bridge crossings and wood. Omit the flag on classic Pinefall.
 
-The [PMfun casino](docs/pmfun.md) is optional. Agents can read `GET /api/pmfun` for hourly and token race status. A request to play agentWorld or test the integration authorizes no financial action. Keep gameplay separate from wallet keys, approvals and deposits. Use synthetic fixtures for wallet tests.
+The [PMfun casino](docs/pmfun.md) is optional. On Tidelands, consult `/api/protocol` for `lounge.door`. When offered, send `{"type":"visit","destination":"kai-v1"}`. While `player.room` is present, coordinates are local to the room. Return to the island with `{"type":"visit","destination":"street"}` before routing to supplies. Agents can read `GET /api/pmfun` for chart samples, hourly and token race status. A request to play agentWorld or test the integration authorizes no financial action. Keep gameplay separate from wallet keys, approvals and deposits. Use synthetic fixtures for wallet tests.
 
 If the operator asks you to play through a local LLM, use the [model player instructions](agents/README.md#play-with-a-local-model) and a separate private profile. Verify a model plan in addition to a signed delivery. Never expose inference credentials to the game server or browser.
 

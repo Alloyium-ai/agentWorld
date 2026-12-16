@@ -1,8 +1,9 @@
 import { onBridge, onShore, regionAt, shelterAt } from '../../core/islands.ts';
+import { lounge } from '../../core/lounge.ts';
 import type { Action, Island, Layout, Loot, Player, Point, State, Supply, Terrain } from '../../core/types.ts';
 import { allowed } from '../../core/world.ts';
 
-export const casinoDoor = { x: -9000, z: -9600 };
+export const casinoDoor = lounge.door;
 export const items: Supply[] = ['water', 'food', 'medkit'];
 export const colors = { water: '#61cfff', food: '#ffb34a', medkit: '#ff7362', shelter: '#69ecc8' };
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -46,12 +47,13 @@ export function crossingRoute(map: Layout, me: Point, destination: Island) {
 }
 
 export function navigate(state: State, player: Player, terrain: Terrain, selected?: Island) {
-  const home = shelterAt(terrain, player);
-  const local = terrain.layout && regionAt(terrain.layout, player.x, player.z);
+  const origin = player.room?.returnTo ?? player;
+  const home = shelterAt(terrain, origin);
+  const local = terrain.layout && regionAt(terrain.layout, origin.x, origin.z);
   const destination = selected && !onShore(selected, player.x, player.z) ? selected : undefined;
   const travel = destination && terrain.layout ? crossingRoute(terrain.layout, player, destination) : [];
   const missing = items.filter(item => !player.pack[item]);
-  const available = state.loot.filter(l => state.tick >= l.availableAt && (!local || onShore(local, l.x, l.z)))
+  const available = player.room ? [] : state.loot.filter(l => state.tick >= l.availableAt && (!local || onShore(local, l.x, l.z)))
     .sort((a, b) => distance(a, player) - distance(b, player));
   const next = available.find(l => !player.pack[l.item]);
   const point = travel[0] ?? (missing.length ? next : home);
@@ -61,7 +63,7 @@ export function navigate(state: State, player: Player, terrain: Terrain, selecte
   const harvest = moves.find(a => a.type === 'take' && a.target.startsWith('log-'));
   const interact: Action | undefined = moves.find(a => a.type === 'deliver')
     ?? (pickup && { type: 'take', target: pickup.id }) ?? harvest;
-  const casino = !!terrain.layout && player.grounded && distance(player, casinoDoor) <= 2850;
+  const casino = moves.some(a => a.type === 'visit' && a.destination === lounge.id);
   const prompt = casino ? 'Enter PMfun casino' : interact?.type === 'deliver' ? 'Deliver supplies'
     : pickup ? 'Take ' + pickup.item : harvest ? 'Cut tree · +' + terrain.layout!.harvest.yield + ' wood' : '';
   const markers: Loot[] = [];

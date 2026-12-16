@@ -1,3 +1,4 @@
+import { drawHistory } from '../art/tickers.ts';
 import { pm, tradable, usd, type Board, type Book } from '../../pmfun/markets.ts';
 import { parseStake, review, submit, type Review, type Wallet } from '../../pmfun/wallet.ts';
 
@@ -27,7 +28,9 @@ export class Casino {
   private family: 'volume' | 'price' = 'volume';
   private session = 0;
   private timer?: number;
-  private board?: Board;
+  private generation = 0;
+  private loaded = false;
+  board?: Board;
   private item?: Review;
   private busy = false;
 
@@ -35,11 +38,9 @@ export class Casino {
     node('exitVenue').onclick = () => this.leave();
     this.dialog.onclose = () => {
       this.session++;
-      clearInterval(this.timer);
       this.cancel();
       this.ticket.reset();
       this.ticket.hidden = true;
-      this.board = undefined;
     };
     for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-family]')) {
       tab.onclick = () => {
@@ -56,9 +57,31 @@ export class Casino {
     node('confirm').onclick = () => { if (this.item) void this.request(true); };
   }
 
+  setInside(inside: boolean) {
+    if (inside === (this.timer !== undefined)) return;
+    const id = ++this.generation;
+    if (!inside) {
+      this.leave();
+      clearInterval(this.timer);
+      this.timer = undefined;
+      this.loaded = false;
+      this.board = undefined;
+      return;
+    }
+    const refresh = async () => {
+      const board = await this.fetch().catch(() => undefined);
+      if (id !== this.generation) return;
+      this.board = board;
+      this.loaded = true;
+      if (this.dialog.open && !this.busy) this.updateDesk();
+    };
+    this.timer = window.setInterval(refresh, 20000);
+    void refresh();
+  }
+
   enter() {
-    if (this.dialog.open) return;
-    const id = ++this.session;
+    if (this.dialog.open || this.timer === undefined) return;
+    this.session++;
     this.dialog.showModal();
     node('venue').focus();
     this.dialog.scrollTop = 0;
@@ -69,16 +92,19 @@ export class Casino {
     node('raceList').replaceChildren();
     this.races();
     node('raceStatus').textContent = 'Requesting races…';
-    const refresh = async () => {
-      if (this.busy) return;
-      const board = await this.fetch().catch(() => undefined);
-      if (id !== this.session || this.busy) return;
-      this.board = board;
-      this.draw(board?.btc);
-      this.races();
-    };
-    void refresh();
-    this.timer = window.setInterval(refresh, 20000);
+    if (this.loaded) this.updateDesk();
+    else this.paintHistory();
+  }
+
+  private paintHistory() {
+    const chart = node<HTMLCanvasElement>('history');
+    drawHistory(chart.getContext('2d')!, chart.width, chart.height, this.board, true);
+  }
+
+  private updateDesk() {
+    this.paintHistory();
+    this.draw(this.board?.btc);
+    this.races();
   }
 
   leave() { if (this.dialog.open) this.dialog.close(); }
@@ -94,7 +120,7 @@ export class Casino {
     const fresh = book?.ready && now - book.timestamp < 90 && book.timestamp <= now + 5;
     node('btcQuote').textContent = fresh && book?.price ? money.format(book.price) + ' USDG' : '—';
     node('quoteTime').textContent = fresh && book
-      ? '5 min average · ' + time(book.timestamp) + ' · Two markets'
+      ? '5 min average · ' + time(book.timestamp) + ' · Two sources'
       : 'Fresh pricing unavailable · Entries paused';
     const rows = node('hourList');
     rows.replaceChildren();

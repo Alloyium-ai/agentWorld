@@ -1,4 +1,6 @@
 import { expand, type Patch } from './delta.ts';
+import { canonical } from '../core/canonical.ts';
+import { lounge, venueRules } from '../core/lounge.ts';
 import { archipelago } from '../core/islands.ts';
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
 
@@ -18,7 +20,7 @@ export const profileMessage = (manifest: string, session: string, tick: number) 
 export type Intent = (Input & { profile?: ProfileProof }) | { type: 'ping'; id: string };
 export type Request = { manifest: string; tick: number; input: Intent };
 export type Envelope = { data: string; signature: string };
-export type Observation = Step & { saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
+export type Observation = Step & { venueDigest?: string; saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
 export type Vote = { index: number; signature: string };
 export type Delta = { type: 'delta'; base: number; tick: number; patch: Patch; signatures: Vote[] };
 export type Frame = { type: 'frame'; data: string; signatures: Vote[] };
@@ -65,6 +67,7 @@ export class FrameVerifier {
   readonly descriptor: Descriptor;
   readonly manifest: string;
   #keys: CryptoKey[];
+  #venue?: string;
   #tick = -1;
   #data = '';
 
@@ -90,7 +93,9 @@ export class FrameVerifier {
       if (raw.length !== 32 || base64(raw.buffer) !== key) throw Error('Invalid validator key');
       return crypto.subtle.importKey('raw', raw, 'Ed25519', false, ['verify']);
     }));
-    return new FrameVerifier(d, manifest, keys);
+    const verifier = new FrameVerifier(d, manifest, keys);
+    if (d.terrain.layout) verifier.#venue = await fingerprint(canonical(venueRules));
+    return verifier;
   }
 
   async verify(packet: Frame | Delta): Promise<Observation | null> {
@@ -116,6 +121,11 @@ export class FrameVerifier {
       throw Error('Missing checkpoint digest');
     }
     if (!!obs.state.forest !== !!this.descriptor.terrain.layout) throw Error('Map mismatch');
+    // Old Tidelands saves and frames have no indoor extension.
+    if (obs.venueDigest !== undefined && obs.venueDigest !== this.#venue ||
+        obs.state.players.some(p => p.room && (!obs.venueDigest || p.room.id !== lounge.id))) {
+      throw Error('Unsupported venue');
+    }
     if (packet.type === 'delta' && packet.tick !== obs.state.tick) throw Error('Wrong delta tick');
     if (obs.state.tick <= this.#tick) return null;
     this.#data = frame.data;

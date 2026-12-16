@@ -159,6 +159,7 @@ export class Controls {
       if (move) this.request(move);
     }
     if (code === 'Space') this.jump(event.shiftKey || this.shift ? 'extreme' : 'normal');
+    if (code === 'KeyX' && this.self?.room) this.request({ type: 'visit', destination: 'street' });
     if (code === 'KeyR') this.roll();
     if (code === 'KeyE') this.display.interact(this.request);
     if (/^Digit[123]$/.test(code)) this.request({ type: 'use', item: items[Number(code.slice(-1)) - 1] });

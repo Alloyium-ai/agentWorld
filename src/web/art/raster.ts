@@ -1,3 +1,4 @@
+import type { Panel } from './panel.ts';
 import type { WorldView } from './view.ts';
 import {
   Frustum,
@@ -219,8 +220,10 @@ export class RasterView implements WorldView {
   private scale: number;
   private near = 0;
   private staticMeshes: Mesh[];
+  private panels: Panel[];
 
-  constructor(canvas: HTMLCanvasElement, floor: Mesh, texture: HTMLCanvasElement, staticMeshes: Mesh[]) {
+  constructor(canvas: HTMLCanvasElement, floor: Mesh, texture: HTMLCanvasElement, staticMeshes: Mesh[], panels: Panel[] = []) {
+    this.panels = panels;
     this.domElement = canvas;
     this.context = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!;
     this.staticMeshes = staticMeshes;
@@ -277,6 +280,7 @@ export class RasterView implements WorldView {
           continue;
         this.mesh(mesh, this.scene, false);
       }
+      for (const panel of this.panels) panel.rasterize(camera, this.scene);
     }
     const out = this.current;
     out.pixels.set(this.scene.pixels);

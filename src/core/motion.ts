@@ -1,4 +1,5 @@
 import { archipelago, layout, regionAt } from './islands.ts';
+import { insideRoom } from './lounge.ts';
 import { terrain } from './map.ts';
 import type { Pace, Player } from './types.ts';
 
@@ -55,9 +56,13 @@ export function validDirection({ dx, dz }: Direction): boolean {
   return Number.isInteger(dx) && Number.isInteger(dz) && Math.abs(dx) <= 100 && Math.abs(dz) <= 100;
 }
 
+function canStand(p: Player, x: number, z: number) {
+  return p.room ? insideRoom(x, z, motion.playerRadius) : walkable(x, z, p.y, p.wood !== undefined);
+}
+
 export function exampleDirection(player: Player, speed: number): Direction | undefined {
   for (const [dx, dz] of [[0, -100], [100, 0], [0, 100], [-100, 0]]) {
-    if (walkable(player.x + dx * speed / 100, player.z + dz * speed / 100, player.y, player.wood !== undefined)) {
+    if (canStand(player, player.x + dx * speed / 100, player.z + dz * speed / 100)) {
       return { dx, dz };
     }
   }
@@ -68,8 +73,8 @@ export function exampleDirection(player: Player, speed: number): Direction | und
 function translate(player: Player, dx: number, dz: number, speed: number, scale: number): boolean {
   const x = player.x + Math.trunc(dx * speed / scale);
   const z = player.z + Math.trunc(dz * speed / scale);
-  const nextX = walkable(x, player.z, player.y, player.wood !== undefined) ? x : player.x;
-  const nextZ = walkable(nextX, z, player.y, player.wood !== undefined) ? z : player.z;
+  const nextX = canStand(player, x, player.z) ? x : player.x;
+  const nextZ = canStand(player, nextX, z) ? z : player.z;
   player.dx = nextX - player.x;
   player.dz = nextZ - player.z;
   player.x = nextX;
@@ -105,7 +110,7 @@ export function startTick(previous: Player): Player {
 // Integrate vertically after horizontal movement so falling feet collide
 // with the highest supporting surface under their new horizontal position.
 export function finishTick(player: Player): void {
-  const floor = floorAt(player.x, player.z, player.wood !== undefined);
+  const floor = player.room ? 0 : floorAt(player.x, player.z, player.wood !== undefined);
   player.vy -= motion.gravity;
   player.y += player.vy;
   player.grounded = player.y <= floor;

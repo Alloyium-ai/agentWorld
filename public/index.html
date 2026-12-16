@@ -120,6 +120,7 @@
     <canvas id="compass" width="760" height="112" aria-hidden="true"></canvas>
     <aside class="right">
       <div class="buttons">
+        <button class="pane" id="exitLounge" title="Return to Pinefall (X)">Exit <kbd>X</kbd></button>
         <button class="pane" id="players" aria-label="Players online">
           <i class="signal"></i>
           <span id="count">Joining</span>
@@ -200,7 +201,7 @@
       <button data-panel="graphics" aria-pressed="false">Graphics</button>
     </nav>
     <section id="controls">
-      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings. The purple diamond marks PMfun at the Pinefall market. Press E at its front door to enter.</p>
+      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings. The purple diamond marks PMfun at the Pinefall market. Press E at its front door to enter the KAI bar. Inside, press E for markets, M for the floor plan or X to return to Pinefall.</p>
       <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
       <dl>
         <dt>Walk</dt><dd>WASD or touch stick</dd>
@@ -259,8 +260,8 @@
   <dialog id="casino" aria-labelledby="venue">
     <header>
       <span class="chip" aria-hidden="true">♦</span>
-      <div><small>Pinefall · Casino</small><h2 id="venue" tabindex="-1">PMfun</h2></div>
-      <button type="button" id="exitVenue" aria-label="Leave casino">×</button>
+      <div><small>KAI · Casino bar</small><h2 id="venue" tabindex="-1">PMfun</h2></div>
+      <button type="button" id="exitVenue" aria-label="Back to casino bar">×</button>
     </header>
     <section>
       <div class="quote">
@@ -268,6 +269,7 @@
         <strong id="btcQuote">—</strong>
         <div id="quoteTime">Requesting PMfun prices…</div>
       </div>
+      <canvas id="history" width="1150" height="332" aria-label="cbBTC / USDG over the past hour, five-minute averages"></canvas>
       <div class="venueLine"><h3>Up or down</h3><a href="https://pmfun.agent-k.ai/cbbtc-usdg" target="_blank" rel="noopener noreferrer">Markets &amp; claims</a></div>
       <div id="hourList"></div>
       <form id="ticket" hidden>

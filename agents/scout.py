@@ -255,6 +255,8 @@ class Scout:
         return []
 
     def decide(self, state, me):
+        if me.get("room"):
+            return {"type": "visit", "destination": "street"} if me["grounded"] else None
         here = point(me)
         pack = me["pack"]
         if me["health"] <= 35:

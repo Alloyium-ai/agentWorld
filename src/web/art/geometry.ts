@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute,
-  IcosahedronGeometry, Matrix3, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3
+  IcosahedronGeometry, Matrix3, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, Vector3
 } from 'three';
 
 export type Position = [number, number, number];
@@ -99,4 +99,17 @@ export class Batch {
       for (let i = 0; i < shape.index.count; i++) this.indices.push(base + shape.index.getX(i));
     }
   }
+}
+
+export function release(root: Object3D) {
+  root.traverse(object => {
+    if (object instanceof Mesh) {
+      object.geometry.dispose();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        material.map?.dispose();
+        material.dispose();
+      }
+    }
+  });
 }

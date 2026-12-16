@@ -66,6 +66,10 @@ export class GpuView implements WorldView {
     this.renderer.render(this.stage, camera);
   }
 
+  interior(stage: Scene, camera: PerspectiveCamera) {
+    this.renderer.render(stage, camera);
+  }
+
   invalidate() { this.renderer.shadowMap.needsUpdate = true; }
 
   dispose() {

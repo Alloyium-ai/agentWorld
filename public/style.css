@@ -500,3 +500,22 @@ dialog.islands #valley { display: grid; grid-template-columns: minmax(0, 1fr) 23
   #casino :is(#raceList,#hourList) a { grid-template-columns: 1fr auto; }
   #casino :is(#raceList,#hourList) span { grid-row: 2; grid-column: span 2; }
 }
+
+body:not(.indoors) #exitLounge,
+.indoors :is(#mission, #compass, #course, #keys, #legend, #places, #map .north, #map kbd) { display: none; }
+#exitLounge { color: #ffcf82; font-weight: bold; padding: 0 12px; }
+.indoors #map { position: fixed; right: var(--right); bottom: var(--bottom); width: 112px; border-radius: 12px; }
+.indoors #radar { border-radius: 10px; }
+.indoors .right { gap: 10px; }
+.indoors #atlas { cursor: default; }
+.indoors #interact { background: #161323f2; color: #ffda93; border-color: #ffcc82; }
+@media (pointer: coarse) {
+  .indoors #map { display: none; }
+  .indoors #interact { font-size: 12px; }
+}
+#history { width: 100%; display: block; border-radius: 10px; margin-top: 12px; }
+@media (max-width: 740px), (max-height: 560px) {
+  .indoors #map, #exitLounge kbd { display: none; }
+  .indoors #players { padding: 0 8px; }
+  .indoors #players svg, .indoors #players .signal { display: none; }
+}

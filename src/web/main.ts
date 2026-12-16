@@ -9,7 +9,18 @@ const connection = new Connection();
 const display = new Display(action => controls.request(action));
 const controls = new Controls(connection, display, canvas);
 // Continue sampling held input at the world rate even on a low frame-rate display.
-connection.onObservation = () => controls.update(0);
+let indoors = false;
+connection.onObservation = () => {
+  const inside = !!connection.state?.players.find(p => p.id === connection.selfId)?.room;
+  if (inside !== indoors) {
+    indoors = inside;
+    controls.reset();
+    controls.yaw = 0;
+    controls.pitch = .42;
+  }
+  display.casino.setInside(inside);
+  controls.update(0);
+};
 connection.onResult = (result, action) => {
   controls.resolve(action);
   display.result(result, action);
@@ -41,7 +52,7 @@ function frame(time: number) {
   if (status !== connection.status) {
     status = connection.status;
     display.network(status, connection.detail);
-    if (status !== 'online') { controls.reset(); display.casino.leave(); }
+    if (status !== 'online') { controls.reset(); display.casino.setInside(false); }
   }
   const { state, terrain, selfId, latency } = connection;
   const player = state?.players.find(p => p.id === selfId);
@@ -62,7 +73,7 @@ function frame(time: number) {
     controls.update(dt);
     scene.quality = graphics.quality;
     graphics.measure(time, latency);
-    scene.render(state, selfId, controls.yaw, controls.pitch, dt);
+    scene.render(state, selfId, controls.yaw, controls.pitch, dt, display.casino.board);
     display.draw(scene, state, player, terrain, controls.yaw, latency, connection.saved);
   }
   requestAnimationFrame(frame);

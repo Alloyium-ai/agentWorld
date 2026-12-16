@@ -104,7 +104,17 @@ Use one of these as `input.action`. The server publishes the current `rules` at 
 | Roll | `{"type":"roll","dx":-100,"dz":0}` | Grounded, nonzero direction, 25 stamina and cooldown elapsed |
 | Take | `{"type":"take","target":"water0"}` | Available site in reach and space in pack |
 | Use | `{"type":"use","item":"medkit"}` | Missing health and a packed item of the requested type. Also accepts `water` and `food` |
+| Enter casino | `{"type":"visit","destination":"kai-v1"}` | Tidelands, grounded at the market entrance, free of work |
+| Leave casino | `{"type":"visit","destination":"street"}` | Grounded inside the casino |
 | Deliver | `{"type":"deliver"}` | At the shelter with at least one of each item |
+
+### KAI casino extension
+
+Tidelands hosts with this extension publish `lounge` in `/api/protocol`. Look for `visit` in your signed `allowed` list. Approach `lounge.door` (−9000, −9600 mm) within 2850 mm. On success, `player.room` contains `{id:"kai-v1",returnTo:{x,z}}`. The player's coordinates switch to the local floor. Compare positions only among players in the same room. Inside, use regular movement, jumps, rolls and pack items. The counter, stools, tables, booths and partitions block movement at every height. Supplies, harvesting and deliveries stay outside. Exit from anywhere when grounded to restore the saved street coordinates. Repeated, distant or unsupported visits return `unavailable`.
+
+The descriptor pin, old input encodings and old replay hashes are unchanged. Hosts sign a `venueDigest` in Tidelands observations. It is the SHA-256 of canonical JSON for `["agentWorld/visit/1",lounge]`, using sorted object keys and no whitespace. Clients can read legacy frames without the extension. Require the expected digest for indoor coordinates. New replays bind this digest at the first visit command. Version 1.2 checkpoints preserve the room and return point. [PMfun market data](../../docs/pmfun.md) remains outside observations and replay.
+
+### Movement and status
 
 Read `y` as foot height, `vy` as vertical velocity per tick and `dx`, `dz` as the last horizontal displacements. The player also reports `pace`, `grounded`, `jump` (power or null) and `stamina` (0–100). A roll locks `rollDx` and `rollDz` until its six ticks finish. Wait while `rollTicks > 1`. A later roll can start on or after tick `rollReadyAt`. On `airborne`, `rolling`, `cooldown`, `blocked` or `exhausted`, inspect the current state before choosing a new action. A zero-vector roll fails schema validation.
 

@@ -162,3 +162,28 @@ test('signed movement allows old walking commands and rejects forged physics and
     assert.equal(await check(action), null, JSON.stringify(action));
   }
 });
+
+test('Tidelands accepts pre-venue frames and rejects a differently defined room even with three votes', async () => {
+  const islands = describe(world.validators, 'tidelands');
+  const verifier = await FrameVerifier.open(JSON.stringify(islands));
+  const ref = new Referee(verifier.manifest, false, undefined, true);
+  const legacy = ref.apply([]);
+  delete legacy.venueDigest;
+  assert.ok(await verifier.verify(signedFrame(JSON.stringify(legacy))));
+  const current = ref.apply([]);
+  assert.match(current.venueDigest!,/^[0-9a-f]{64}$/);
+  await assert.rejects(verifier.verify(signedFrame(JSON.stringify({ ...current, venueDigest: 'f'.repeat(64) }))), /venue/);
+  assert.ok(await verifier.verify(signedFrame(JSON.stringify(current))));
+});
+
+test('signed visit accepts only an explicit venue or street destination', async () => {
+  const player = await Identity.create();
+  const visit = async (destination: string) => player.sign({ manifest, tick:1, input:{
+    type:'act', id:player.id, seq:1, observedTick:1, action:{ type:'visit', destination:destination as 'street' }
+  } });
+  for (const saved of [true,false]) {
+    assert.ok(readIntent(await visit('kai-v1'),manifest,saved));
+    assert.ok(readIntent(await visit('street'),manifest,saved));
+    assert.equal(readIntent(await visit('arbitrary'),manifest,saved),null);
+  }
+});

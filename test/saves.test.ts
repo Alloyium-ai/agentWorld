@@ -283,3 +283,36 @@ test('measure synchronous commit cost for a two-player world', async t => {
   assert.equal(restored.initial?.state.tick, ref.tick);
   restored.close();
 });
+
+test('restart in the bar restores local position, pack and the original street location', async t => {
+  const dir = temp(t);
+  const manifest = await initialize(dir, 'tidelands');
+  const [owner, first, second] = await Promise.all([Identity.create(),Identity.create(),Identity.create()]);
+  const command = async (ref: Referee, player: Identity, action: Action) => {
+    const tick = ref.tick;
+    const message = await player.sign({manifest, tick, input:{
+      type:'act', id:player.id, seq:tick, observedTick:tick, action
+    }});
+    const obs=ref.apply([message]);
+    assert.equal(obs.results[0].status,'applied');
+    return obs;
+  };
+  const ref = new Referee(manifest,true,undefined,true);
+  ref.apply([await admission(first,owner,0,manifest)]);
+  for (let i=0;i<32;i++) await command(ref,first,{type:'move',dx:i<16?0:-100,dz:i<16?-100:0});
+  await command(ref,first,{type:'visit',destination:'kai-v1'});
+  const inside = await command(ref,first,{type:'move',dx:100,dz:0});
+  const save = await SavedWorld.open(dir);
+  const raw = ref.checkpoint()!;
+  save.commit(certify(dir,inside,raw),raw);
+  save.close();
+  const restored = await SavedWorld.open(dir);
+  const copy = new Referee(manifest,true,restored.initial,true);
+  restored.close();
+  copy.apply([]);
+  const joined = copy.apply([await admission(second,owner,copy.tick,manifest)]);
+  assert.deepEqual(joined.state.players,[{ ...inside.state.players[0],id:second.id }]);
+  const street = (await command(copy,second,{type:'visit',destination:'street'})).state.players[0];
+  assert.deepEqual([street.x,street.z,street.room],[-8800,-8800,undefined]);
+  assert.deepEqual(street.pack,inside.state.players[0].pack);
+});

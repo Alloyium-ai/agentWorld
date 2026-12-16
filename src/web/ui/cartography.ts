@@ -1,3 +1,4 @@
+import { lounge } from '../../core/lounge.ts';
 import { chart } from './chart.ts';
 import type { Player, Point, State, Terrain } from '../../core/types.ts';
 import { bearing, colors, distance, type Route } from './navigation.ts';
@@ -146,6 +147,41 @@ function plot(canvas: HTMLCanvasElement, state: State, me: Player, terrain: Terr
   ctx.restore();
 }
 
+function floorPlan(canvas: HTMLCanvasElement, state: State, player: Player, yaw: number) {
+  const ctx = canvas.getContext('2d')!;
+  ctx.save();
+  ctx.scale(canvas.width/400, canvas.height/400);
+  ctx.translate(200,200);
+  ctx.fillStyle = '#161223';
+  ctx.fillRect(-200,-200,400,400);
+  ctx.fillStyle = '#382339';
+  const scale = .013;
+  ctx.fillRect(-156, lounge.back*scale, 312, (lounge.front-lounge.back)*scale);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 17px Arial';
+  ctx.fillStyle = '#ffd185';
+  ctx.fillText('KAI  /  PMfun', 0,-83);
+  const rect = (b: typeof lounge.counter, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect((b.x-b.width/2)*scale, (b.z-b.depth/2)*scale, b.width*scale, b.depth*scale);
+  };
+  rect(lounge.counter, '#c17e48');
+  for (const b of lounge.booths) rect(b, '#984462');
+  for (const t of lounge.tables) rect(t, '#227063');
+  for (const s of lounge.stools) circle(ctx,s.x*scale,s.z*scale,5,'#ec9b60');
+  ctx.fillStyle = '#91f3cc';
+  ctx.fillText('EXIT',0,145);
+  ctx.fillRect(-21,lounge.exit.z*scale,42,7);
+  for (const p of state.players) {
+    if (p.room && p.id !== player.id) circle(ctx,p.x*scale,p.z*scale,6,'#fff');
+  }
+  ctx.translate(player.x*scale,player.z*scale);
+  ctx.rotate(yaw);
+  poly(ctx, [-10,11,0,-16,10,11,0,7], '#fff4d5');
+  poly(ctx, [-6,7,0,-10,6,7,0,3], '#fe8d29');
+  ctx.restore();
+}
+
 export class Cartography {
   private radar = document.getElementById('radar') as HTMLCanvasElement;
   private atlas = document.getElementById('atlas') as HTMLCanvasElement;
@@ -164,6 +200,11 @@ export class Cartography {
     this.lastTick = state.tick;
     this.lastYaw = yaw;
     this.showingMap = expanded;
+    if (player.room) {
+      floorPlan(this.radar, state, player, yaw);
+      if (expanded) floorPlan(this.atlas, state, player, yaw);
+      return;
+    }
     drawCompass(yaw, route.point && bearing(player, route.point));
     if (terrain.layout) {
       chart(this.radar, state, player, terrain, yaw, route, false);

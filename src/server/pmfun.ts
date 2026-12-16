@@ -1,11 +1,13 @@
-import { Agent, get } from 'node:https';
-import { pm, unsigned, type Board, type Book, type Races, type Race } from '../pmfun/markets.ts';
+import { Agent, request } from 'node:https';
+import { pm, unsigned, type Board, type Book, type Sample, type Races, type Race } from '../pmfun/markets.ts';
 
 // Market reads are opt-in by visiting the venue. No player, wallet, origin or
 // join credentials are forwarded. The API accepts no caller-selected path.
 const agent = new Agent({ proxyEnv: process.env, maxSockets: 4 });
-const read = (path: string) => new Promise<unknown>((resolve, reject) => {
-  get(pm.origin + path, { agent, signal: AbortSignal.timeout(6000), headers: { accept: 'application/json' } }, res => {
+const read = (path: string, rpc?: string) => new Promise<unknown>((resolve, reject) => {
+  const url = rpc ? 'https://rpc.mainnet.chain.robinhood.com/' : pm.origin + path;
+  request(url, { agent, signal: AbortSignal.timeout(rpc ? 3500 : 6000), method: rpc ? 'POST' : 'GET',
+    headers: { accept: 'application/json', ...(rpc && { 'content-type': 'application/json' }) } }, res => {
     res.on('error', reject);
     if (res.statusCode !== 200 || !res.headers['content-type']?.includes('application/json')) {
       res.resume();
@@ -21,7 +23,7 @@ const read = (path: string) => new Promise<unknown>((resolve, reject) => {
     res.once('end', () => {
       try { resolve(JSON.parse(text)); } catch (error) { reject(error); }
     });
-  }).on('error', reject);
+  }).on('error', reject).end(rpc);
 });
 
 function record(value: unknown): Record<string, unknown> {
@@ -103,7 +105,45 @@ export function races(value: unknown, family: 'volume' | 'price'): Races {
   return { stale: !!meta && (meta.stale !== false || meta.headUnavailable === true), rows };
 }
 
+// The same PMfun oracle and 300 s two-source window as the board. A single
+// read-only JSON-RPC batch covers the last hour, even on a first visit.
+export function seriesRequest(end: number) {
+  return Array.from({ length: 31 }, (_, i) => {
+    const time = end - 120 * (30-i);
+    const data = '0xda9e851a' + time.toString(16).padStart(64,'0') + '12c'.padStart(64,'0');
+    return { id: i, jsonrpc: '2.0', method: 'eth_call', params: [{ to: pm.oracle, data }, 'latest'] };
+  });
+}
+
+export function decodeSeries(input: unknown, end: number): Sample[] {
+  const samples = new Map<number, number>();
+  for (const { id, result } of list(input)) {
+    if (typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id > 30 ||
+        typeof result !== 'string' || !/^0x[0-9a-fA-F]{1152}$/.test(result)) continue;
+    const word = (i: number) => BigInt('0x' + result.slice(2 + i*64, 66 + i*64));
+    const time = end - 120 * (30-id);
+    const delta = Number(BigInt.asIntN(256, word(1)));
+    if (word(0) === 0n || word(2) !== BigInt(time) || word(3) !== 300n ||
+        Math.abs(delta) > 887272 * 3000000) continue;
+    samples.set(time, 100 * Math.pow(1.0001, delta / 3000000));
+  }
+  return [...samples].sort(([a],[b]) => a-b).map(([time,value]) => ({ time, value }));
+}
+
 export class MarketBoard {
+  private series?: { end: number; data: Promise<Sample[]> };
+
+  private history() {
+    // Finish the newest window just before the chain head. Append the live
+    // reference separately in the display, never fill any missing intervals.
+    const end = Math.floor((Date.now()/1000-30)/120)*120;
+    if (this.series?.end !== end) {
+      const data = read('', JSON.stringify(seriesRequest(end))).then(v => decodeSeries(v, end)).catch(() => []);
+      this.series = { end, data };
+    }
+    return this.series.data;
+  }
+
   private pending?: Promise<Board>;
   private until = 0;
   load() {
@@ -114,14 +154,15 @@ export class MarketBoard {
   }
 
   private async refresh(): Promise<Board> {
-    const [btc, volume, price] = await Promise.allSettled([
+    const [btc, volume, price, history] = await Promise.allSettled([
       Promise.all([read('/v1/cbbtc-hour/config'),
         read('/v1/cbbtc-hour/deployments/' + pm.deployment + '/markets?state=active')])
         .then(([c, m]) => hourly(c, m, Math.floor(Date.now()/1000))),
       read('/api/mainnet/pools?view=summary').then(v => races(v, 'volume')),
-      read('/price/v1/pons/races?cursor=0&limit=100').then(v => races(v, 'price'))
+      read('/price/v1/pons/races?cursor=0&limit=100').then(v => races(v, 'price')),
+      this.history()
     ]);
-    return { fetched: Date.now(),
+    return { fetched: Date.now(), history: history.status === 'fulfilled' ? history.value : [],
       btc: btc.status === 'fulfilled' ? btc.value : undefined,
       volume: volume.status === 'fulfilled' ? volume.value : undefined,
       price: price.status === 'fulfilled' ? price.value : undefined };

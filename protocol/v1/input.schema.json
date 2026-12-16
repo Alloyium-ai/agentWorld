@@ -85,6 +85,10 @@
           },
           "required": ["item"]
         },
+        {
+          "properties": { "type": { "const": "visit" }, "destination": { "enum": ["kai-v1", "street"] } },
+          "required": ["destination"]
+        },
         { "properties": { "type": { "const": "deliver" } } }
       ],
       "unevaluatedProperties": false

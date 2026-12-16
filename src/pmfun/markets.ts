@@ -2,6 +2,7 @@
 // never select the wallet network, spender, token, call target or selector.
 export const pm = Object.freeze({
   origin: 'https://pmfun.agent-k.ai', chain: 4663, deployment: 'native-cbbtc-hour-v2',
+  oracle: '0x078bedcff3d28856e7f51e1888ccdfd525bb9b13',
   controller: '0xe23b6665d6b7ef7660d95b356b6c98a40410fc16',
   pool: '0x9d76e0a81e8ce3c9d14183a08dd6b5160d33056a',
   usdg: '0x5fc5360d0400a0fd4f2af552add042d716f1d168',
@@ -21,7 +22,8 @@ export type Race = {
   winner?: string;
 };
 export type Races = { stale: boolean; rows: Race[] };
-export type Board = { fetched: number; btc?: Book; price?: Races; volume?: Races };
+export type Sample = { time: number; value: number };
+export type Board = { fetched: number; history?: Sample[]; btc?: Book; price?: Races; volume?: Races };
 
 export function unsigned(value: unknown): value is string {
   return typeof value === 'string' && /^(0|[1-9][0-9]{0,77})$/.test(value) && BigInt(value) < 2n ** 256n;
