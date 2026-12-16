@@ -1,6 +1,6 @@
 # 0002 · Who decides what happened in a world?
 
-**Status** · Proposed. Independent hosting and direct joins are requirements. The four-operator design is a candidate for the first playable release. The repository contains examples and checks for configuration only.
+**Status** · Proposed. Independent hosting and direct joins are requirements. The four-operator design is a candidate for the first playable release. This document preserves the proposed release model. See [0003](0003-lockstep.md) for the actual pilot, which uses crash-tolerant ordering.
 
 ## Separate three decisions
 

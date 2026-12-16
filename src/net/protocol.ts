@@ -1,0 +1,96 @@
+import type { Action, Input, Step, Terrain } from '../core/types.ts';
+
+export interface Descriptor {
+  version: '1.1';
+  profile: 'lockstep';
+  world: string;
+  epoch: string;
+  tickHz: 10;
+  rulesDigest: string;
+  terrain: Terrain;
+  validators: string[];
+}
+export type Intent = Input | { type: 'ping'; id: string };
+export type Request = { manifest: string; tick: number; input: Intent };
+export type Envelope = { data: string; signature: string };
+export type Observation = Step & { manifest: string; allowed: Record<string, Action[]> };
+export type Vote = { index: number; signature: string };
+export type Frame = { type: 'frame'; data: string; signatures: Vote[] };
+
+export const encode = (text: string) => new TextEncoder().encode(text);
+export const base64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+export const unbase64 = (text: string) => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+export async function fingerprint(text: string) {
+  const digest = await crypto.subtle.digest('SHA-256', encode(text));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export class Identity {
+  id: string;
+  #key: CryptoKey;
+  private constructor(id: string, key: CryptoKey) {
+    this.id = id;
+    this.#key = key;
+  }
+
+  static async create() {
+    const pair = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']) as CryptoKeyPair;
+    return new Identity(base64(await crypto.subtle.exportKey('raw', pair.publicKey)), pair.privateKey);
+  }
+
+  async sign(request: Request): Promise<Envelope> {
+    const data = JSON.stringify(request);
+    const signature = base64(await crypto.subtle.sign('Ed25519', this.#key, encode(data)));
+    return { data, signature };
+  }
+}
+
+export class FrameVerifier {
+  readonly descriptor: Descriptor;
+  readonly manifest: string;
+  #keys: CryptoKey[];
+  #tick = -1;
+
+  private constructor(descriptor: Descriptor, manifest: string, keys: CryptoKey[]) {
+    this.descriptor = descriptor;
+    this.manifest = manifest;
+    this.#keys = keys;
+  }
+
+  static async open(text: string, pin?: string) {
+    if (text.length > 65536) throw Error('Oversized descriptor');
+    const manifest = await fingerprint(text);
+    if (pin !== undefined && manifest !== pin) throw Error('World fingerprint changed');
+    const d: Descriptor = JSON.parse(text);
+    if (d.profile !== 'lockstep' || d.version !== '1.1' || d.tickHz !== 10 ||
+        d.terrain.radius !== 50_000 || d.terrain.obstacles.length > 512 ||
+        d.validators.length !== 4 || new Set(d.validators).size !== 4) {
+      throw Error('Unsupported world');
+    }
+    const keys = await Promise.all(d.validators.map(key => {
+      const raw = unbase64(key);
+      if (raw.length !== 32 || base64(raw.buffer) !== key) throw Error('Invalid validator key');
+      return crypto.subtle.importKey('raw', raw, 'Ed25519', false, ['verify']);
+    }));
+    return new FrameVerifier(d, manifest, keys);
+  }
+
+  async verify(frame: Frame): Promise<Observation | null> {
+    if (frame.type !== 'frame' || frame.data.length > 131072 || frame.signatures.length > 4) {
+      throw Error('Invalid frame');
+    }
+    const bytes = encode(frame.data);
+    const votes = await Promise.all(frame.signatures.map(async ({ index, signature }) => {
+      if (!Number.isInteger(index) || !this.#keys[index]) return -1;
+      return await crypto.subtle.verify('Ed25519', this.#keys[index], unbase64(signature), bytes)
+        ? index : -1;
+    }));
+    if (new Set(votes.filter(v => v >= 0)).size < 3) throw Error('Insufficient valid signatures');
+    const obs: Observation = JSON.parse(frame.data);
+    if (obs.manifest !== this.manifest || !Number.isSafeInteger(obs.state.tick)) throw Error('Wrong world');
+    if (obs.state.tick <= this.#tick) return null;
+    this.#tick = obs.state.tick;
+    return obs;
+  }
+}

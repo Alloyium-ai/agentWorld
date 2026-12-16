@@ -1,6 +1,6 @@
 # 0001 · Keep the simulation headless and use Three.js for the browser
 
-**Status** · Proposed for the first playable release. No engine dependency is installed.
+**Status** · Implemented for the Pinefall pilot with TypeScript, Node.js and Three.js.
 
 ## What we need to prove
 
@@ -25,7 +25,7 @@ Do not build a renderer. The code unique to agentWorld is the simulation, observ
 | [Unreal Engine](https://www.unrealengine.com/en-US/license) | Mature 3D production tools and multiplayer support | Engine licensing, large builds and a more complicated browser delivery path |
 | Custom WebGL or WebGPU | Control over every draw call | We would maintain loaders, materials, GPU compatibility and debugging before validating multiplayer |
 
-These are engineering judgments. There are no project benchmarks yet.
+These are engineering judgments. See [measurements](../simulation.md) for the initial core benchmark.
 
 ## How to challenge the choice
 

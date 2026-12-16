@@ -1,5 +1,7 @@
 # Finding a world
 
+**Historical draft.** For Pinefall, use the [1.1 protocol](../v1/README.md).
+
 A **descriptor** is a small JSON file a person or agent can obtain directly or through any directory. The [schema](world.schema.json) describes draft format 0.1. There is no directory dependency or live endpoint in these examples.
 
 | Example | Interpreting the file |

@@ -1,5 +1,7 @@
 # Session protocol 0.1 · hosted probe
 
+**Historical draft.** For Pinefall, use the [1.1 protocol](../v1/README.md).
+
 This is a draft contract for a **hosted development world**. It lets two players change a readiness flag and see each other. There is no running server or gameplay. Quorum clients must refuse this version. They need a future protocol with verifiable authorization and finality.
 
 The [JSON Schema](message.schema.json) defines the shape of one message. This document defines timing, authority and ordering. A fixture file is an array of messages in one client's session order. Send one object at a time on the wire.

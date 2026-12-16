@@ -1,0 +1,11 @@
+**
+!package.json
+!package-lock.json
+!LICENSE
+!protocol/
+!protocol/v1/
+!protocol/v1/input.schema.json
+!public/
+!public/**
+!src/
+!src/**

@@ -1,0 +1,293 @@
+import { placeLoot, terrain } from './map.ts';
+import {
+  exampleDirection, finishTick, motion, rollStep, startTick, stride, validDirection, walkable
+} from './motion.ts';
+import type { Action, Input, Loot, Outcome, Pace, Player, Point, State, Step, Supply } from './types.ts';
+
+export { terrain };
+export const rules = {
+  hz: 10,
+  ...motion,
+  maxAge: 50,
+  maxPack: 3,
+  restockTicks: 150,
+  drainTicks: 20,
+  recovery: { water: 20, food: 30, medkit: 50 },
+  deliveryHealth: 25
+} as const;
+Object.freeze(rules.recovery);
+Object.freeze(rules);
+
+const supplies: Supply[] = ['water', 'food', 'medkit'];
+function distanceSquared(a: Point, b: Point): number {
+  return (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+}
+
+function near(a: Player, b: Point): boolean {
+  return distanceSquared(a, b) + a.y ** 2 <= terrain.reach ** 2;
+}
+
+type Context = { state: State; player: Player };
+type Request<K extends Action['type']> = Extract<Action, { type: K }>;
+type Status = 'applied' | 'invalid_action' | 'blocked' | 'unavailable' | 'out_of_range' |
+  'pack_full' | 'missing_supply' | 'full_health' | 'incomplete_pack' | 'exhausted' | 'airborne' | 'cooldown';
+
+// Each action owns its discovery hints and its authoritative validation.
+// Hints can expire between observation and execution.
+abstract class ActionRule<K extends Action['type']> {
+  abstract readonly type: K;
+  abstract choices(context: Context): Request<K>[];
+  protected abstract apply(context: Context, action: Request<K>): Status;
+
+  private handles(action: Action): action is Request<K> {
+    return action.type === this.type;
+  }
+
+  execute(context: Context, action: Action): Status {
+    return this.handles(action) ? this.apply(context, action) : 'invalid_action';
+  }
+}
+
+function strideCost(action: Request<'move' | 'jump'>): number {
+  return action.pace === 'sprint' && (action.dx || action.dz) ? rules.stamina.sprint : 0;
+}
+
+function validStride(action: Request<'move' | 'jump'>): boolean {
+  return validDirection(action) && (action.pace === undefined ||
+    action.pace === 'walk' || action.pace === 'run' || action.pace === 'sprint');
+}
+
+const paces: Pace[] = ['walk', 'run', 'sprint'];
+
+class Move extends ActionRule<'move'> {
+  readonly type = 'move';
+
+  choices({ player }: Context): Request<'move'>[] {
+    const hints: Request<'move'>[] = [];
+    for (const pace of paces) {
+      if (pace === 'sprint' && player.stamina < rules.stamina.sprint) continue;
+      const direction = exampleDirection(player, rules.paces[pace]);
+      if (direction) hints.push({ type: this.type, ...direction, pace });
+    }
+    return hints;
+  }
+
+  protected apply({ player }: Context, action: Request<'move'>): Status {
+    if (!validStride(action)) return 'invalid_action';
+    if (!action.dx && !action.dz) return 'applied';
+    const cost = strideCost(action);
+    if (player.stamina < cost) return 'exhausted';
+    if (!stride(player, action, action.pace ?? 'walk')) return 'blocked';
+    player.stamina -= cost;
+    return 'applied';
+  }
+}
+
+class Jump extends ActionRule<'jump'> {
+  readonly type = 'jump';
+
+  choices({ player }: Context): Request<'jump'>[] {
+    if (!player.grounded) return [];
+    return (['normal', 'extreme'] as const)
+      .filter(power => player.stamina >= rules.stamina[power])
+      .map(power => ({ type: this.type, power, dx: 0, dz: 0 }));
+  }
+
+  protected apply({ player }: Context, action: Request<'jump'>): Status {
+    const { power } = action;
+    if (!validStride(action) || (power !== 'normal' && power !== 'extreme')) return 'invalid_action';
+    if (!player.grounded) return 'airborne';
+    const cost = rules.stamina[power] + strideCost(action);
+    if (player.stamina < cost) return 'exhausted';
+    player.stamina -= cost;
+    player.jump = power;
+    // finishTick subtracts gravity before applying the first displacement.
+    player.vy = rules.jumpSpeed[power] + rules.gravity;
+    stride(player, action, action.pace ?? 'walk');
+    return 'applied';
+  }
+}
+
+class Roll extends ActionRule<'roll'> {
+  readonly type = 'roll';
+
+  choices({ player, state }: Context): Request<'roll'>[] {
+    if (!player.grounded || player.stamina < rules.stamina.roll ||
+        player.rollReadyAt > state.tick + 1) return [];
+    const direction = exampleDirection(player, rules.rollSpeed);
+    return direction ? [{ type: this.type, ...direction }] : [];
+  }
+
+  protected apply({ player, state }: Context, action: Request<'roll'>): Status {
+    const { dx, dz } = action;
+    if (!validDirection(action) || (!dx && !dz)) return 'invalid_action';
+    if (!player.grounded) return 'airborne';
+    if (state.tick < player.rollReadyAt) return 'cooldown';
+    if (player.stamina < rules.stamina.roll) return 'exhausted';
+    if (!rollStep(player, dx, dz)) return 'blocked';
+    player.stamina -= rules.stamina.roll;
+    player.rollTicks = rules.rollDuration;
+    player.rollDx = dx;
+    player.rollDz = dz;
+    player.rollReadyAt = state.tick + rules.rollCooldown;
+    return 'applied';
+  }
+}
+
+class Take extends ActionRule<'take'> {
+  readonly type = 'take';
+
+  private check({ state, player }: Context, loot: Loot): Status {
+    if (loot.availableAt > state.tick) return 'unavailable';
+    if (!near(player, loot)) return 'out_of_range';
+    if (player.pack[loot.item] >= rules.maxPack) return 'pack_full';
+    return 'applied';
+  }
+
+  choices(context: Context): Request<'take'>[] {
+    return context.state.loot.filter(loot => this.check(context, loot) === 'applied')
+      .map(loot => ({ type: this.type, target: loot.id }));
+  }
+
+  protected apply(context: Context, { target }: Request<'take'>): Status {
+    const loot = context.state.loot.find(entry => entry.id === target);
+    if (!loot) return 'unavailable';
+    const status = this.check(context, loot);
+    if (status === 'applied') {
+      context.player.pack[loot.item]++;
+      loot.availableAt = context.state.tick + rules.restockTicks;
+    }
+    return status;
+  }
+}
+
+class Use extends ActionRule<'use'> {
+  readonly type = 'use';
+
+  private check(player: Player, item: Supply): Status {
+    if (!supplies.includes(item)) return 'invalid_action';
+    if (!player.pack[item]) return 'missing_supply';
+    return player.health < 100 ? 'applied' : 'full_health';
+  }
+
+  choices({ player }: Context): Request<'use'>[] {
+    return supplies.filter(item => this.check(player, item) === 'applied')
+      .map(item => ({ type: this.type, item }));
+  }
+
+  protected apply({ player }: Context, { item }: Request<'use'>): Status {
+    const status = this.check(player, item);
+    if (status === 'applied') {
+      player.pack[item]--;
+      player.health = Math.min(100, player.health + rules.recovery[item]);
+    }
+    return status;
+  }
+}
+
+class Deliver extends ActionRule<'deliver'> {
+  readonly type = 'deliver';
+
+  private check(player: Player): Status {
+    if (!near(player, terrain.shelter)) return 'out_of_range';
+    return supplies.every(item => player.pack[item] > 0) ? 'applied' : 'incomplete_pack';
+  }
+
+  choices({ player }: Context): Request<'deliver'>[] {
+    return this.check(player) === 'applied' ? [{ type: this.type }] : [];
+  }
+
+  protected apply({ player }: Context): Status {
+    const status = this.check(player);
+    if (status === 'applied') {
+      for (const item of supplies) player.pack[item]--;
+      player.runs++;
+      player.health = Math.min(100, player.health + rules.deliveryHealth);
+    }
+    return status;
+  }
+}
+
+// A missing implementation for a new action is a compile-time error.
+const actions = {
+  move: new Move(), jump: new Jump(), roll: new Roll(),
+  take: new Take(), use: new Use(), deliver: new Deliver()
+} satisfies { [K in Action['type']]: ActionRule<K> };
+const actionRules = Object.values(actions);
+
+export function allowed(state: State, id: string): Action[] {
+  const player = state.players.find(p => p.id === id);
+  if (!player || player.rollTicks > 1) return [];
+  return actionRules.flatMap<Action>(rule => rule.choices({ player, state }));
+}
+
+export function genesis(): State {
+  return { tick: 0, players: [], loot: placeLoot() };
+}
+
+// Prefer the origin, then nearby open spots. Players never obstruct one another.
+const spawnPads = Array.from({ length: 7 }, (_, row) =>
+  [0, 1_500, -1_500, 3_000, -3_000].map(x => ({
+    x: terrain.spawn.x + x, z: terrain.spawn.z + row * 1_500
+  }))
+).flat().filter(p => walkable(p.x, p.z));
+
+function spawn(players: Player[], identity: Pick<Player, 'id' | 'name' | 'kind'>): Player {
+  const position = spawnPads.find(pad =>
+    players.every(other => other.id === identity.id || distanceSquared(other, pad) > 1_000 ** 2)
+  ) ?? terrain.spawn;
+  const { id, name, kind } = identity;
+  return {
+    ...position, id, name, kind, dx: 0, dz: 0, health: 100,
+    y: 0, vy: 0, grounded: true, jump: null, pace: 'walk', stamina: rules.stamina.max,
+    rollTicks: 0, rollDx: 0, rollDz: 0, rollReadyAt: 0,
+    pack: { water: 0, food: 0, medkit: 0 }, runs: 0, deaths: 0
+  };
+}
+
+function act(state: State, input: Extract<Input, { type: 'act' }>, seen: Set<string>): string {
+  const player = state.players.find(p => p.id === input.id);
+  if (!player) return 'missing_player';
+  if (seen.has(input.id)) return 'rate_limit';
+  seen.add(input.id);
+  const age = state.tick - input.observedTick;
+  if (!Number.isSafeInteger(input.observedTick) || input.observedTick < 0 ||
+      age <= 0 || age > rules.maxAge) return 'stale';
+  if (player.rollTicks > 0) return 'rolling';
+  const rule = actionRules.find(rule => rule.type === input.action.type);
+  return rule ? rule.execute({ state, player }, input.action) : 'invalid_action';
+}
+
+export function step(previous: State, inputs: Input[]): Step {
+  const state: State = {
+    tick: previous.tick + 1,
+    players: previous.players.map(startTick),
+    loot: previous.loot.map(loot => ({ ...loot }))
+  };
+  const results: Outcome[] = [];
+  const seen = new Set<string>();
+  for (const input of inputs) {
+    switch (input.type) {
+      case 'join':
+        if (!state.players.some(p => p.id === input.id)) state.players.push(spawn(state.players, input));
+        break;
+      case 'leave':
+        state.players = state.players.filter(p => p.id !== input.id);
+        break;
+      case 'act':
+        results.push({ id: input.id, seq: input.seq, status: act(state, input, seen) });
+        break;
+    }
+  }
+
+  for (const player of state.players) finishTick(player);
+  if (state.tick % rules.drainTicks === 0) {
+    for (const player of state.players) {
+      if (!previous.players.some(p => p.id === player.id)) continue;
+      if (--player.health > 0) continue;
+      const reset = spawn(state.players, player);
+      Object.assign(player, reset, { deaths: player.deaths + 1, runs: player.runs });
+    }
+  }
+  return { state, results };
+}
