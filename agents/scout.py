@@ -56,7 +56,7 @@ def load_world(origin, pin):
             or len(descriptor["terrain"]["obstacles"]) > 512):
         raise ValueError("Unsupported world or trust profile")
     ws = "wss" if uri.scheme == "https" else "ws"
-    return f"{ws}://{uri.netloc}/play", manifest, descriptor
+    return f"{ws}://{uri.netloc}/play?stream=delta1", manifest, descriptor
 
 
 def encode(data):
@@ -83,6 +83,25 @@ def file_profile(path, manifest):
     return key
 
 
+def expand_delta(previous, patch):
+    if not isinstance(patch, list) or len(patch) > 26214:
+        raise ValueError("Invalid delta")
+    chunks, size = [], 0
+    for op in patch:
+        if isinstance(op, str):
+            chunk = op.encode()
+        elif (isinstance(op, list) and len(op) == 2 and all(type(v) is int for v in op)
+              and op[0] >= 0 and op[1] > 0 and op[0] + op[1] <= len(previous)):
+            chunk = previous[op[0]:op[0]+op[1]]
+        else:
+            raise ValueError("Invalid delta range")
+        size += len(chunk)
+        if size > 131072:
+            raise ValueError("Oversized delta")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 class Session:
     """Bind a fresh player key to one world and verify signed snapshots."""
 
@@ -96,14 +115,21 @@ class Session:
         self.key = Ed25519PrivateKey.generate()
         self.id = encode(self.key.public_key().public_bytes_raw())
         self.tick = -1
+        self.previous = b''
 
     def read(self, raw):
         frame = json.loads(raw)
         if frame["type"] == "error":
             raise ValueError(f"World refused request: {frame['code']!r}")
-        if frame["type"] != "frame":
+        if frame["type"] == "delta":
+            if (not self.previous or type(frame["base"]) is not int or frame["base"] != self.tick
+                    or type(frame["tick"]) is not int or frame["tick"] <= self.tick):
+                raise ValueError("Missing delta base. Reconnect for a fresh snapshot.")
+            message = expand_delta(self.previous, frame["patch"])
+        elif frame["type"] == "frame":
+            message = frame["data"].encode("utf-8")
+        else:
             raise ValueError("Unknown frame type")
-        message = frame["data"].encode("utf-8")
         if len(message) > 131072 or len(frame["signatures"]) > 4:
             raise ValueError("Invalid frame size")
         signed = set()
@@ -128,8 +154,11 @@ class Session:
         tick = snapshot["state"]["tick"]
         if type(tick) is not int or not 0 <= tick < 2**53:
             raise ValueError("Invalid tick")
+        if frame["type"] == "delta" and tick != frame["tick"]:
+            raise ValueError("Wrong delta tick")
         if tick <= self.tick:
             return None
+        self.previous = message
         self.tick = tick
         return snapshot
 

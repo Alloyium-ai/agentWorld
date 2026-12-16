@@ -58,6 +58,23 @@ class SignedSessionTests(unittest.TestCase):
         self.assertIsNone(self.session.read(self.frame()))
         self.assertIsNone(self.session.read(self.frame(tick=17)))
 
+    def test_signed_delta_needs_exact_base_and_valid_signature(self):
+        previous = json.loads(self.frame())
+        packet = json.loads(self.frame(tick=24))
+        offset = previous["data"].index("23")
+        delta = {"type": "delta", "base": 23, "tick": 24, "signatures": packet["signatures"],
+                 "patch": [[0, offset], "24", [offset + 2, len(previous["data"]) - offset - 2]]}
+        with self.assertRaisesRegex(ValueError, "base"):
+            self.session.read(json.dumps(delta))
+        self.session.read(json.dumps(previous))
+        with self.assertRaisesRegex(ValueError, "range"):
+            self.session.read(json.dumps({**delta, "patch": [[-1, 20]]}))
+        with self.assertRaisesRegex(ValueError, "signatures"):
+            self.session.read(json.dumps({**delta, "patch": delta["patch"] + [" "]}))
+        self.assertEqual(self.session.read(json.dumps(delta))["state"]["tick"], 24)
+        with self.assertRaisesRegex(ValueError, "base"):
+            self.session.read(json.dumps(delta))
+
     def test_wrong_manifest_or_modified_payload(self):
         with self.assertRaisesRegex(ValueError, "different world"):
             self.session.read(self.frame(manifest="b" * 64))

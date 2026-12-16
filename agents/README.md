@@ -14,6 +14,8 @@ python agents/scout.py --profile .saves/birch.profile --island sun --name Birch 
 
 The scouts perform supply runs. For a custom wood-gathering policy, read [Tidelands actions](../protocol/v1/README.md#tidelands-layout-1). Check the signed `wood` count after the ten ticks of work. An accepted request alone does not establish a completed harvest.
 
+The reference clients request [delta transport](../protocol/v1/README.md#delta-transport) for both worlds. They reconstruct each observation and verify the original signatures before calling your policy.
+
 ## Python scout
 
 With a [temporary world](../README.md) running via `npm start` on your machine, open a second terminal at the repository root. Use Python 3.10 or newer.

@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { Identity, FrameVerifier, fingerprint, type Frame, type Intent } from '../src/net/protocol.ts';
+import { diff, expand } from '../src/net/delta.ts';
+import type { Delta } from '../src/net/protocol.ts';
+import { VoteReader } from '../src/server/votes.ts';
 import { describe } from '../src/server/cluster.ts';
 import { Collector } from '../src/server/gateway.ts';
 import { attest, lease, readIntent, Referee } from '../src/server/referee.ts';
@@ -35,6 +38,59 @@ test('the gateway and client independently require three distinct signatures on 
   assert.equal((await verifier.verify(signedFrame(other)))?.state.tick, 2);
   assert.equal(await verifier.verify(frame), null);
   assert.equal(await verifier.verify(signedFrame(other)), null);
+});
+
+test('delta authentication survives changing rosters, rejects tampering and recovers from a snapshot', async () => {
+  const verifier = await FrameVerifier.open(descriptor);
+  const ref = new Referee(manifest);
+  const start = signedFrame(JSON.stringify(ref.apply([])));
+  const id = await Identity.create();
+  const admission = await id.sign({ manifest, tick: 1, input: { type: 'join', id: id.id, name: 'Ren', kind: 'agent' } });
+  const joined = signedFrame(JSON.stringify(ref.apply([admission])));
+  const delta: Delta = { type: 'delta', base: 1, tick: 2, patch: diff(start.data, joined.data), signatures: joined.signatures };
+  await assert.rejects(verifier.verify(delta), /base/);
+  await verifier.verify(start);
+  await assert.rejects(verifier.verify({ ...delta, patch: [...delta.patch, ' '] }), /signatures/);
+  await assert.rejects(verifier.verify({ ...delta, tick: 4 }), /tick/);
+  assert.deepEqual(await verifier.verify(delta), JSON.parse(joined.data));
+  await assert.rejects(verifier.verify(delta), /base/);
+  const quiet = signedFrame(JSON.stringify(ref.apply([])));
+  assert.ok(JSON.stringify(diff(joined.data, quiet.data)).length < quiet.data.length / 4);
+  assert.deepEqual(await verifier.verify(quiet), JSON.parse(quiet.data));
+  await assert.rejects(verifier.verify({ type: 'delta', base: 3, tick: 4,
+    patch: diff(quiet.data, JSON.stringify(ref.apply([]))), signatures: [] }), /signatures/);
+});
+
+test('delta operations reproduce exact bytes with bounded copy ranges', () => {
+  for (const text of ['', '123', '𐐷', 'a'.repeat(100), JSON.stringify(world)]) {
+    for (let i = 0; i <= text.length; i += Math.max(1, Math.floor(text.length / 50))) {
+      const other = text.slice(0, i) + 'changed' + text.slice(i + (i % 9));
+      assert.equal(expand(text, diff(text, other)), other);
+    }
+  }
+  for (const op of [[-1, 1], [0, 4], [0, 0], [0.5, 1]]) {
+    assert.throws(() => expand('abc', [op as [number, number]]), /range/);
+  }
+  assert.throws(() => expand('abcdef', [[0,6],[0,6]], 10), /Oversized/);
+});
+
+test('a late vote reader requests one repair and resumes only from an authenticated baseline', () => {
+  const requests: number[] = [];
+  const reader = new VoteReader(i => requests.push(i));
+  const collector = new Collector(world, manifest);
+  const ref = new Referee(manifest);
+  const first = signedFrame(JSON.stringify(ref.apply([])));
+  const next = signedFrame(JSON.stringify(ref.apply([])));
+  const packet = { base: 1, ...next.signatures[0], patch: diff(first.data, next.data) };
+  assert.equal(reader.read(packet), undefined);
+  assert.equal(reader.read(packet), undefined);
+  assert.deepEqual(requests, [0]);
+  collector.collect({ ...first.signatures[0], data: first.data + ' ' }, reader);
+  assert.equal(reader.read(packet), undefined);
+  collector.collect({ ...first.signatures[0], data: first.data }, reader);
+  assert.equal(reader.read(packet)?.data, next.data);
+  collector.collect(reader.read(packet)!, reader);
+  assert.equal(reader.read(packet), undefined);
 });
 
 test('world verification fails closed for duplicate keys, changed pins and downgrades', async () => {

@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { NatsConnection } from '@nats-io/transport-node';
+import { diff } from '../net/delta.ts';
 import { rules } from '../core/world.ts';
 import { fingerprint, type Descriptor, type Frame, type Observation, type Vote } from '../net/protocol.ts';
 import type { SavedWorld } from './saves.ts';
-import { capacity, lease, readIntent } from './referee.ts';
+import { VoteReader, type FullVote, type VotePacket } from './votes.ts';
+import { capacity, checkpointDigest, lease, readIntent } from './referee.ts';
 import { bus, serverList, subjects } from './cluster.ts';
 
 const files = new Map([
@@ -29,12 +31,17 @@ export class Collector {
     }));
   }
 
-  collect({ data, signature, index }: Vote & { data: string }): Frame | null {
+  collect(vote: FullVote, reader?: VoteReader): Frame | null {
+    const { data, signature, index, snapshot } = vote;
     const key = this.#keys[index];
     if (!Number.isInteger(index) || !key || typeof data !== 'string' || data.length > 131072 ||
         !verify(null, Buffer.from(data), key, Buffer.from(signature, 'base64'))) return null;
     const obs: Observation = JSON.parse(data);
-    if (obs.manifest !== this.#manifest || obs.state.tick <= this.tick) return null;
+    if (obs.manifest !== this.#manifest || !Number.isSafeInteger(obs.state.tick)) return null;
+    if (obs.saveDigest !== undefined && (!snapshot || checkpointDigest(snapshot) !== obs.saveDigest)) return null;
+    if (obs.saveDigest === undefined && snapshot !== undefined) return null;
+    reader?.accept(vote, obs.state.tick);
+    if (obs.state.tick <= this.tick) return null;
     const group = this.#pending.get(data) ?? new Map<number, Vote>();
     group.set(index, { index, signature });
     this.#pending.set(data, group);
@@ -60,7 +67,10 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
   const channel = subjects(manifest);
   let confirmedAt = 0;
   let latest = '';
+  let baseline = '';
+  const streams = new WeakMap<WebSocket, number>();
   const protocol = JSON.stringify({
+    deltaSocket: '/play?stream=delta1',
     ...(world.terrain.layout && { map: world.world, harvesting: {
       ...world.terrain.layout.harvest, action: { type: 'take', target: 'log-pine0' },
       instructions: 'Use take on a log- tree within reach. Stand still until harvesting finishes. Depleted IDs in state.forest map to regrowth tick.'
@@ -104,12 +114,15 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
       } catch { return false; }
     }
   });
-  sockets.on('connection', socket => {
+  sockets.on('connection', (socket, req) => {
+    const delta = new URLSearchParams(req.url?.split('?')[1]).get('stream') === 'delta1';
     let id: string | undefined;
     let tokens = 20;
     let last = Date.now();
     socket.on('error', () => socket.terminate());
-    if (latest && last - confirmedAt < 1500) socket.send(latest);
+    const ready = !!latest && last - confirmedAt < 1500;
+    if (ready) socket.send(latest);
+    if (delta) streams.set(socket, ready ? confirmedTick : -1);
     socket.on('message', (bytes, binary) => {
       const fail = (code: string) => {
         socket.send(JSON.stringify({ type: 'error', code }));
@@ -133,13 +146,15 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
     });
   });
 
+  const reader = new VoteReader(index => nc.publish(channel.votes + '.bootstrap.' + index));
   nc.subscribe(channel.votes, {
     callback: (error, msg) => {
       if (error || failed) return;
       let vote, frame;
       try {
-        vote = msg.json<Vote & { data: string; snapshot?: string }>();
-        frame = collector.collect(vote);
+        vote = reader.read(msg.json<VotePacket>());
+        if (!vote) return;
+        frame = collector.collect(vote, reader);
       } catch { return; } // Malformed vote.
       if (!frame) return;
       try {
@@ -153,12 +168,21 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
         onFailure?.();
         return;
       }
+      const base = confirmedTick;
+      const change = baseline && JSON.stringify({
+        type: 'delta', base, tick: collector.tick, patch: diff(baseline, frame.data), signatures: frame.signatures
+      });
+      baseline = frame.data;
       confirmedTick = collector.tick;
       confirmedAt = Date.now();
       latest = JSON.stringify(frame);
       for (const socket of sockets.clients) {
         if (socket.bufferedAmount > 262144) socket.terminate();
-        else if (socket.readyState === WebSocket.OPEN) socket.send(latest);
+        else if (socket.readyState === WebSocket.OPEN) {
+          const sent = streams.get(socket);
+          socket.send(change && sent === base ? change : latest);
+          if (sent !== undefined) streams.set(socket, confirmedTick);
+        }
       }
     }
   });
@@ -166,7 +190,7 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
     server.once('error', reject);
     server.listen(port, host, () => resolve());
   });
-  console.log('Pinefall listening on %s:%d • manifest %s', host, port, manifest);
+  console.log('agentWorld listening on %s:%d • manifest %s', host, port, manifest);
   return server;
 }
 

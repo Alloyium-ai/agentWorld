@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 DELAY = """
 (() => {
   const jitter = [0, 8, 30, 2, 16, 5, 0, 22, 12, 10];
-  let index = 0;
+  let index = 0, data;
   window.samples = [];
   window.WebSocket = class extends WebSocket {
     send(data) {
@@ -20,8 +20,10 @@ DELAY = """
     set onmessage(receive) {
       super.onmessage = event => {
         const message = JSON.parse(event.data);
-        if (message.type === 'frame') {
-          const { tick, players } = JSON.parse(message.data).state;
+        if (message.type === 'frame' || message.type === 'delta') {
+          data = message.type === 'frame' ? message.data : message.patch.map(op =>
+            typeof op === 'string' ? op : data.slice(op[0], op[0] + op[1])).join('');
+          const { tick, players } = JSON.parse(data).state;
           const player = players.find(p => p.name === 'ViewQA');
           if (player) samples.push({ tick, dz: player.dz, id: player.id });
         }

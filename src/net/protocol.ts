@@ -1,3 +1,4 @@
+import { expand, type Patch } from './delta.ts';
 import { archipelago } from '../core/islands.ts';
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
 
@@ -19,6 +20,7 @@ export type Request = { manifest: string; tick: number; input: Intent };
 export type Envelope = { data: string; signature: string };
 export type Observation = Step & { saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
 export type Vote = { index: number; signature: string };
+export type Delta = { type: 'delta'; base: number; tick: number; patch: Patch; signatures: Vote[] };
 export type Frame = { type: 'frame'; data: string; signatures: Vote[] };
 
 export const encode = (text: string) => new TextEncoder().encode(text);
@@ -64,6 +66,7 @@ export class FrameVerifier {
   readonly manifest: string;
   #keys: CryptoKey[];
   #tick = -1;
+  #data = '';
 
   private constructor(descriptor: Descriptor, manifest: string, keys: CryptoKey[]) {
     this.descriptor = descriptor;
@@ -90,7 +93,13 @@ export class FrameVerifier {
     return new FrameVerifier(d, manifest, keys);
   }
 
-  async verify(frame: Frame): Promise<Observation | null> {
+  async verify(packet: Frame | Delta): Promise<Observation | null> {
+    if (packet.type === 'delta' && (!this.#data || packet.base !== this.#tick || packet.tick <= packet.base)) {
+      throw Error('Missing delta base. Reconnect for a fresh snapshot.');
+    }
+    const frame: Frame = packet.type === 'delta'
+      ? { type: 'frame', data: expand(this.#data, packet.patch), signatures: packet.signatures }
+      : packet;
     if (frame.type !== 'frame' || frame.data.length > 131072 || frame.signatures.length > 4) {
       throw Error('Invalid frame');
     }
@@ -107,7 +116,9 @@ export class FrameVerifier {
       throw Error('Missing checkpoint digest');
     }
     if (!!obs.state.forest !== !!this.descriptor.terrain.layout) throw Error('Map mismatch');
+    if (packet.type === 'delta' && packet.tick !== obs.state.tick) throw Error('Wrong delta tick');
     if (obs.state.tick <= this.#tick) return null;
+    this.#data = frame.data;
     this.#tick = obs.state.tick;
     return obs;
   }

@@ -5,6 +5,7 @@ import type { NatsConnection } from '@nats-io/transport-node';
 import { islandDigest, rulesDigest } from '../core/replay.ts';
 import { FrameVerifier, type Envelope } from '../net/protocol.ts';
 import { bus, serverList, streamName, subjects } from './cluster.ts';
+import { VotePublisher } from './votes.ts';
 import { attest, checkpointDigest, readIntent, Referee } from './referee.ts';
 
 // Replicas propose the next batch to the same Raft-replicated stream. A compare-and-set
@@ -51,6 +52,7 @@ export class Replica {
   }
 
   async run() {
+    const publisher = new VotePublisher(this.#nc, this.#subject.votes, this.#index);
     this.#nc.subscribe(this.#subject.inputs, {
       callback: (error, msg) => {
         if (error || msg.data.length > 2048 || this.#pending.size >= 128) return;
@@ -100,7 +102,7 @@ export class Replica {
       const data = JSON.stringify(observation);
       for (const envelope of batch) this.#pending.delete(envelope.signature);
       const vote = { index: this.#index, signature: attest(data, this.#key), data, snapshot };
-      this.#nc.publish(this.#subject.votes, JSON.stringify(vote));
+      publisher.publish(observation.state.tick, vote);
     }
     throw Error('Replication connection closed');
   }

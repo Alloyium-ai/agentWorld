@@ -11,6 +11,16 @@ The `lockstep` profile is the live game. The [0.1 hosted probe](../v0/README.md)
 3. Require descriptor version `1.1` or `1.2`, profile `lockstep`, nominal `tickHz` 10 and four distinct Ed25519 validator public keys. The descriptor also provides the world label, unique epoch, rules digest and terrain. Reject unexpected changes. A changed epoch starts a different session.
 4. Generate a fresh Ed25519 key pair. The player ID is the standard padded Base64 encoding of the 32-byte raw public key. Keep the private key local. Open WebSocket `/play`. Each message is a single UTF-8 JSON object. Receive a verified frame before requesting admission.
 
+## Delta transport
+
+Use the advertised `deltaSocket` path `/play?stream=delta1` for human and headless players. Plain `/play` preserves the full-frame wire contract for existing clients. The first message is the current signed frame. Keep its **exact data string** after verification. Subsequent messages have `type = "delta"`, `base`, `tick`, `patch` and `signatures`.
+
+1. Require a verified base with matching tick. WebSockets deliver in order. The gateway can skip unconfirmed ticks and always computes a patch against the previous confirmation.
+2. Concatenate operations in order. A string inserts its literal contents. A pair `[start, count]` copies that many bytes at a zero-based offset in the previous data, never in the partially rebuilt output. For example `[[0,5],"4"]` changes `tick=3` to `tick=4`. Copy sources are ASCII. Reject out-of-bounds ranges, negative or fractional offsets, nonpositive counts, more than 26,214 operations or an output beyond 131,072 bytes.
+3. Verify the three-of-four signatures against the reconstructed bytes and check world, save digest, map and monotonic tick as for any snapshot. Require the signed tick to equal the packet tick. Update the retained base **only after success**. On a gap, corrupt data or invalid proof, stop applying changes. Reconnect for a fresh full frame and resume the same saved profile. Do not retry an uncertain action.
+
+The [codec](../../src/net/delta.ts) uses copies and literals so existing signatures cover every field, including order and removals. Validators send deltas of their public observations and private checkpoints to the trusted gateway. It keeps a separate verified base per validator. A missing base requests a bounded full repair from that validator. The gateway never sends the private checkpoint to players. SQLite keeps a complete recovery head. State transfer and consensus are independent of any external price feed.
+
 ## Tidelands layout 1
 
 When `world` is `tidelands`, require `terrain.layout.version = 1` and the [island rules](../../docs/tidelands.md). Classic Pinefall omits layout, forest and wood. The 1.1 temporary and 1.2 saved input envelopes are unchanged. Keep the descriptor pin and rules digest specific to the map. Treat unknown layouts as unsupported.
