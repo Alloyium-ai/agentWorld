@@ -34,16 +34,17 @@ export function sky() {
   return dome;
 }
 
-export function horizon(compact = false) {
+export function horizon(compact = false, islands = false) {
   const rng = seeded(584);
   const rocks = new Batch();
   for (let i = 0; i < 48; i += compact ? 2 : 1) {
     const a = Math.PI * 2 * i / 48;
-    const x = 180 * Math.sin(a), z = 180 * Math.cos(a);
+    const x = islands ? 68 + 258 * Math.sin(a) : 180 * Math.sin(a);
+    const z = islands ? -68 + 258 * Math.cos(a) : 180 * Math.cos(a);
     const h = 16 + rng() * 33;
     rocks.column(i % 3 ? 0x86a6b3 : 0x8098b3, x, h * .36, z, 54, h * 1.28, 0, 7, 0, 0, a);
     if (h > 34) rocks.column(0xffefd4, x, h * .852, z, 13, h * .31, 0, 7, 0, 0, a);
-    if (!compact || i % 4 === 0) rocks.rock(0x6f8c95, .652 * x, -4, .652 * z, 24, 12 + rng() * 14, 29, a);
+    if (!islands && (!compact || i % 4 === 0)) rocks.rock(0x6f8c95, .652 * x, -4, .652 * z, 24, 12 + rng() * 14, 29, a);
   }
   const mountains = rocks.mesh();
   mountains.material.fog = false;

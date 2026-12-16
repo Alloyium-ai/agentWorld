@@ -1,6 +1,8 @@
 # Saved worlds
 
-A saved Pinefall world keeps its descriptor, validator keys, supply timers and player progress across restarts of the **single-operator launcher**. The default `npm start` still creates a temporary world. Existing temporary sessions cannot be imported. Select saved mode before anyone joins.
+A saved agentWorld session keeps its descriptor, validator keys, supply timers and player progress across restarts of the **single-operator launcher**. The default `npm start` still creates a temporary world. Existing temporary sessions cannot be imported. Select saved mode before anyone joins.
+
+**Tidelands** · Run `npm run islands` to create or reopen `.saves/tidelands`. The save includes harvested wood and tree regrowth ticks. An unfinished cut is cancelled on departure or server restart. Keep classic Pinefall and Tidelands in separate directories. There is no migration between the two maps.
 
 ## Start and resume
 

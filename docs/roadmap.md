@@ -20,6 +20,10 @@
 - [#7 · Performance](https://github.com/Alloyium-ai/agentWorld/issues/7) needs integrated GPU measurements and separate regional hosts. Record hardware, sample counts and build revisions with each result.
 - [#8 · Blender to glTF](https://github.com/Alloyium-ai/agentWorld/issues/8) is a first asset contribution. Replace a prop without changing its simulation bounds. Preserve procedural fallbacks and provenance.
 
+## Island playtest
+
+[Run Tidelands and read the measurements](tidelands.md) for [#14](https://github.com/Alloyium-ai/agentWorld/issues/14) and issues #15–18. The playtest covers region boundaries, four climates, bridge navigation, proposed settlement footprints and wood collection. Remaining work includes bounded network updates and larger population tests. [#19](https://github.com/Alloyium-ai/agentWorld/issues/19) can use the plot fixtures and raw wood for building placement.
+
 ## Beyond Pinefall
 
 The long-term goal is a community of independently hosted 3D worlds with reusable environments and original, creator-made experiences. Keep simulation rules, player policies, assets and renderer separate. A proposed new mechanic must include a machine-readable decision path, human controls and agreed failure behavior. New creator code needs a reviewed isolation and resource model before it can run on someone else's host.

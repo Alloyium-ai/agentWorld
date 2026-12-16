@@ -282,6 +282,8 @@ li b { margin-left: auto; }
 .row { text-transform: uppercase; letter-spacing: 1px; font: bold 12px var(--mono); color: var(--warm); }
 a { color: var(--mint); }
 code { overflow-wrap: anywhere; color: var(--warm); font-size: 13px; }
+#guideTitle:focus { outline: none; }
+.islands #atlas { cursor: pointer; }
 #atlas { width: 100%; border-radius: 10px; display: block; }
 #legend { display: flex; justify-content: space-between; margin: 12px 0; gap: 5px; }
 #legend span { display: flex; align-items: center; font-size: 12px; gap: 4px; }
@@ -420,4 +422,40 @@ code { overflow-wrap: anywhere; color: var(--warm); font-size: 13px; }
   #pace { width: 76px; bottom: calc(var(--bottom) + 83px); }
   #mission { margin-top: 5px; }
   #vitals { top: calc(var(--top) + 110px); }
+}
+
+#wood { font: bold 12px var(--mono); margin-top: 10px; color: #f8d5a2; white-space: pre; }
+#course { color: #ffbf6c; margin-top: 8px; font: bold 12px var(--mono); padding: 8px 11px; width: fit-content; }
+dialog.islands:has(#valley:not([hidden])) { width: min(95vw, 795px); }
+dialog.islands #valley { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 20px; }
+#places > b { display: block; margin-bottom: 10px; font: bold 12px var(--mono); text-transform: uppercase; color: var(--warm); letter-spacing: 1px; }
+#places button { padding: 10px 12px; margin-bottom: 8px; border-radius: 9px; background: #ffffff08; width: 100%;
+  border: 1px solid var(--line); border-left: 3px solid var(--island); text-align: left; }
+#places button:is(:hover,[aria-pressed=true]) { border-color: var(--island); background: #ffffff11; }
+#places button strong { color: var(--island); font-size: 16px; }
+#places button[data-here=true] strong::after { content: 'HERE'; font: bold 10px var(--mono); color: var(--mint); margin-left: 9px; }
+#places button[aria-pressed=true] strong::after { content: 'CLEAR'; font: bold 10px var(--mono); color: var(--warm); margin-left: 9px; }
+#places button span { display: block; margin: 2px 0 6px; color: #efe6d3d6; font-size: 12px; }
+#places small { display: flex; gap: 4px; align-items: center; font: bold 12px var(--mono); }
+#places small svg { width: 14px; height: 14px; }
+#places small svg:not(:first-child) { margin-left: 6px; }
+#places p, .islands #destination { font-size: 12px; color: #d8d7c9; margin: 9px 0; }
+.islands #destination { color: var(--mint); }
+@media (max-width: 680px) {
+  dialog.islands #valley { display: block; padding: 12px; }
+  #places { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  #places > b, #places > p { grid-column: span 2; margin: 3px 0; }
+  #places button { padding: 6px; margin: 0; }
+  #places button strong { font-size: 14px; }
+  #places button span { font-size: 10px; }
+  #places small { font-size: 10px; gap: 2px; }
+  #places small svg { width: 10px; height: 10px; }
+  #places small svg:not(:first-child) { margin-left: 1px; }
+  #wood { font-size: 10px; margin-top: 6px; }
+  #course { max-width: 166px; font-size: 10px; }
+  #where { font-size: 8px; letter-spacing: 0; }
+}
+@media (max-height: 480px) {
+  #wood { position: absolute; left: 0; top: 155px; padding: 4px; background: var(--dark); }
+  #course { position: fixed; right: var(--right); top: 145px; }
 }

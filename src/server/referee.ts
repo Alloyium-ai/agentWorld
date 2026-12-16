@@ -56,14 +56,16 @@ export const checkpointDigest = (raw: string) => createHash('sha256').update(raw
 // Session rules are deterministic. Leases use committed ticks, never a machine's wall clock.
 export class Referee {
   #manifest: string;
-  #state = genesis();
+  #state: State;
   #sessions = new Map<string, { seen: number; seq: number; owner?: string }>();
   #retired = new Map<string, number>();
   #offline = new Map<string, Player>();
   #bootTick = -1;
   readonly saved: boolean;
 
-  constructor(manifest: string, saved = false, checkpoint?: Checkpoint) {
+  constructor(manifest: string, saved = false, checkpoint?: Checkpoint, islands = false) {
+    this.#state = genesis(islands);
+    if (checkpoint && Boolean(checkpoint.state.forest) !== islands) throw Error('Wrong checkpoint map');
     this.#manifest = manifest;
     this.saved = saved;
     if (!checkpoint) return;
@@ -77,7 +79,9 @@ export class Referee {
     for (const player of checkpoint.state.players) {
       const owner = owners.get(player.id);
       if (!owner || this.#offline.has(owner)) throw Error('Invalid checkpoint ownership');
-      this.#offline.set(owner, player);
+      const restored = { ...player };
+      delete restored.harvesting;
+      this.#offline.set(owner, restored);
     }
     if (this.#offline.size !== checkpoint.offline.length + checkpoint.active.length ||
         this.#offline.size > profileLimit) throw Error('Invalid profile count');
@@ -101,7 +105,11 @@ export class Referee {
     const resumes = new Map<string, Player>();
     const depart = (id: string) => {
       const owner = this.#sessions.get(id)?.owner;
-      if (owner) this.#offline.set(owner, this.#state.players.find(p => p.id === id)!);
+      if (owner) {
+        const player = { ...this.#state.players.find(p => p.id === id)! };
+        delete player.harvesting;
+        this.#offline.set(owner, player);
+      }
       this.#sessions.delete(id);
       this.#retired.set(id, this.tick);
       inputs.push({ type: 'leave', id });

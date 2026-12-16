@@ -1,4 +1,4 @@
-"""Independent Pinefall player. Run with --help for connection options."""
+"""Independent agentWorld player. Run with --help for connection options."""
 
 import argparse
 import base64
@@ -43,8 +43,16 @@ def load_world(origin, pin):
     if pin is not None and pin != manifest:
         raise ValueError("Descriptor pin mismatch")
     descriptor = json.loads(raw)
+    layout = descriptor["terrain"].get("layout")
+    islands = descriptor.get("world") == "tidelands"
+    if islands != ("layout" in descriptor["terrain"]):
+        raise ValueError("Inconsistent world layout")
+    if islands and (not layout or layout["version"] != 1 or len(layout["islands"]) != 4
+                    or len(layout["bridges"]) != 4 or layout["seed"] != 7319
+                    or any(i["half"] != 56000 or not 3 <= len(i["outline"]) <= 64 for i in layout["islands"])):
+        raise ValueError("Unknown island layout")
     if (descriptor["version"] not in ("1.1", "1.2") or descriptor["profile"] != "lockstep"
-            or descriptor["tickHz"] != 10 or descriptor["terrain"]["radius"] != 50000
+            or descriptor["tickHz"] != 10 or descriptor["terrain"]["radius"] != (192000 if islands else 50000)
             or len(descriptor["terrain"]["obstacles"]) > 512):
         raise ValueError("Unsupported world or trust profile")
     ws = "wss" if uri.scheme == "https" else "ws"
@@ -143,12 +151,39 @@ def point(obj):
 class Scout:
     """Walk a one-metre grid to reachable loot. Replan if another player gets there first."""
 
-    def __init__(self, terrain):
+    def __init__(self, terrain, destination=None):
+        layout = terrain.get("layout") or {}
+        islands = layout.get("islands", [])
+        self.shelters = {i["id"]: point(i["shelter"]) for i in islands}
+        self.destination = self.shelters[destination] if destination else None
         self.reach = terrain["reach"]
         self.shelter = point(terrain["shelter"])
         radius = terrain["radius"]
         coords = range(-radius, radius + 1, 1000)
-        self.walkable = {(x, z) for x in coords for z in coords}
+
+        def land(x, z):
+            for i in islands:
+                dx, dz = abs(x - i["x"]), abs(z - i["z"])
+                if max(dx, dz) > i["half"]:
+                    continue
+                if max(dx, dz) <= 36000:
+                    return True
+                inside = False
+                ax, az = point(i["outline"][-1])
+                for b in i["outline"]:
+                    bx, bz = point(b)
+                    cross = (x - ax) * (bz - az) - (z - az) * (bx - ax)
+                    if not cross and (x-ax)*(x-bx) <= 0 and (z-az)*(z-bz) <= 0:
+                        return True
+                    if (az > z) != (bz > z) and (cross < 0) == (bz > az):
+                        inside = not inside
+                    ax, az = bx, bz
+                if inside:
+                    return True
+            return any(2 * abs(x - b["x"]) <= b["width"] and 2 * abs(z - b["z"]) <= b["depth"]
+                       for b in layout["bridges"])
+
+        self.walkable = {(x, z) for x in coords for z in coords if not islands or land(x, z)}
         for box in terrain["obstacles"]:
             xs = [x for x in coords if abs(x - box["x"]) <= box["width"] / 2 + 500]
             zs = [z for z in coords if abs(z - box["z"]) <= box["depth"] / 2 + 500]
@@ -188,7 +223,13 @@ class Scout:
         candidates = {loot["id"]: point(loot) for loot in state["loot"]
                       if not pack[loot["item"]] and loot["availableAt"] <= state["tick"]}
         if all(pack.values()):
-            candidates = {"shelter": self.shelter}
+            home = min(self.shelters.values(), key=lambda p: math.dist(here, p), default=self.shelter)
+            candidates = {"shelter": home}
+        if self.destination:
+            if math.dist(here, self.destination) <= self.reach:
+                self.destination = None
+            else:
+                candidates = {"arrival": self.destination}
 
         if self.goal not in candidates or me["deaths"] != self.deaths:
             self.deaths = me["deaths"]
@@ -301,6 +342,7 @@ def main():
     parser.add_argument("--url", default="http://127.0.0.1:3000", help="HTTP(S) world origin")
     parser.add_argument("--name", default="Scout")
     parser.add_argument("--pin", help="Expected SHA-256 of /api/world, required outside loopback")
+    parser.add_argument("--island", help="Travel to this island before scavenging")
     parser.add_argument("--profile", help="Private profile file for saved worlds, created on first use")
     parser.add_argument("--runs", type=int, default=0, help="Stop after N more deliveries, 0 for continuous")
     parser.add_argument("--stale-probe", action="store_true",
@@ -314,7 +356,9 @@ def main():
         parser.error("Use --profile FILE for saved worlds (1.2) only")
     profile = file_profile(args.profile, manifest) if args.profile else None
     session = Session(manifest, world["validators"], profile)
-    policy = Scout(world["terrain"])
+    if args.island and args.island not in [i["id"] for i in world["terrain"].get("layout", {}).get("islands", [])]:
+        parser.error("Choose an island ID from the descriptor")
+    policy = Scout(world["terrain"], args.island)
     print("Joining", endpoint, "manifest", manifest, flush=True)
     with connect(endpoint, compression=None, max_size=262144, max_queue=8) as socket:
         try:

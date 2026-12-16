@@ -1,3 +1,4 @@
+import { regionAt, shelterAt } from '../core/islands.ts';
 import { motion } from '../core/motion.ts';
 import type { Action, Loot, Player, Point, State, Supply, Terrain } from '../core/types.ts';
 
@@ -14,12 +15,15 @@ class TrailMap {
   private readonly open: Uint8Array;
 
   constructor(terrain: Terrain) {
-    if (!(terrain.radius > 0 && terrain.radius <= 100_000)) throw new RangeError('Unsupported map size');
+    if (!(terrain.radius > 0 && terrain.radius <= 192_000)) throw new RangeError('Unsupported map size');
     this.terrain = terrain;
     this.width = Math.floor(2 * terrain.radius / cell) + 1;
     this.open = new Uint8Array(this.width ** 2);
     for (let i = 0; i < this.open.length; i++) {
       const { x, z } = this.point(i);
+      const map = terrain.layout;
+      if (map && (!regionAt(map, x - 1000, z) || !regionAt(map, x + 1000, z) ||
+          !regionAt(map, x, z - 1000) || !regionAt(map, x, z + 1000))) continue;
       this.open[i] = Number(!terrain.obstacles.some(box =>
         Math.abs(x - box.x) <= box.width / 2 + clearance &&
         Math.abs(z - box.z) <= box.depth / 2 + clearance));
@@ -65,6 +69,18 @@ class TrailMap {
 
   // Clip the line against each padded box to skip unnecessary grid turns.
   clear(from: Point, to: Point): boolean {
+    // A clear line to the opposite shore may still pass over water. Near
+    // the railings require clearance for axis-separated diagonal strides.
+    const map = this.terrain.layout;
+    if (map) {
+      const steps = Math.ceil(distance(from, to) / 500);
+      for (let i = 1; i < steps; i++) {
+        const x = from.x + (to.x - from.x) * i / steps;
+        const z = from.z + (to.z - from.z) * i / steps;
+        if (!regionAt(map, x - 850, z) || !regionAt(map, x + 850, z) ||
+            !regionAt(map, x, z - 850) || !regionAt(map, x, z + 850)) return false;
+      }
+    }
     return !this.terrain.obstacles.some(box => {
       let enter = 0;
       let exit = 1;
@@ -101,17 +117,32 @@ export class Scavenger implements Policy {
   private readonly terrain: Terrain;
   private readonly trails: TrailMap;
   private trip: Trip | undefined;
+  private destination?: Point;
+  private assigned?: string;
   private deaths = 0;
   private sprinting = false;
 
-  constructor(terrain: Terrain) {
+  constructor(terrain: Terrain, island?: string) {
     this.terrain = terrain;
+    if (island) {
+      this.assigned = island;
+      this.destination = terrain.layout?.islands.find(i => i.id === island)?.shelter;
+      if (!this.destination) throw Error('Unknown destination island');
+    }
     this.trails = new TrailMap(terrain);
   }
 
   private plan(player: Player, available: Loot[]): Trip | undefined {
+    if (this.destination) {
+      const goal = this.destination;
+      if (distance(player, goal) > this.terrain.reach) {
+        const path = this.trails.route(player, goal);
+        if (path) return { goal, path };
+      }
+      this.destination = undefined;
+    }
     if (supplies.every(item => player.pack[item] > 0)) {
-      const goal = this.terrain.shelter;
+      const goal = shelterAt(this.terrain, player);
       const path = this.trails.route(player, goal);
       return path ? { goal, path } : undefined;
     }
@@ -120,7 +151,10 @@ export class Scavenger implements Policy {
     const cost = (loot: Loot) => (this.strategy?.priority.indexOf(loot.item) ?? 0) * 1_000_000 +
       distance(player, loot) +
       (loot.id.endsWith('0') ? 100_000 : 0);
-    const targets = available.filter(loot => player.pack[loot.item] === 0);
+    const map = this.terrain.layout;
+    const local = map && regionAt(map, player.x, player.z);
+    const targets = available.filter(loot => player.pack[loot.item] === 0 &&
+      (!map || regionAt(map, loot.x, loot.z) === local));
     for (const pickup of targets.sort((a, b) => cost(a) - cost(b))) {
       const path = this.trails.route(player, pickup);
       if (path) return { goal: pickup, pickup, path };
@@ -149,6 +183,9 @@ export class Scavenger implements Policy {
         (target && (player.pack[target.item] > 0 || !available.some(l => l.id === target.id)))) {
       this.trip = undefined;
     }
+    if (player.deaths !== this.deaths && this.assigned) {
+      this.destination = this.terrain.layout?.islands.find(i => i.id === this.assigned)?.shelter;
+    }
     this.deaths = player.deaths;
     this.trip ??= this.plan(player, available);
     if (!this.trip) return null;
@@ -156,6 +193,10 @@ export class Scavenger implements Policy {
     const { goal, pickup, path } = this.trip;
     if (distance(player, goal) <= this.terrain.reach) {
       this.trip = undefined;
+      if (goal === this.destination) {
+        this.destination = undefined;
+        return null;
+      }
       return pickup ? { type: 'take', target: pickup.id } : { type: 'deliver' };
     }
 

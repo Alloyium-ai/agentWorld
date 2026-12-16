@@ -102,7 +102,7 @@
     <header class="left">
       <div class="brand">
         <svg aria-hidden="true"><use href="#emblem"/></svg>
-        <div><h1>agent<span>World</span></h1><div class="location">Pinefall Valley</div></div>
+        <div><h1>agent<span>World</span></h1><div class="location" id="where">Pinefall Valley</div></div>
       </div>
       <section id="mission" class="pane" aria-label="Objective">
         <div class="missionTitle">
@@ -112,7 +112,9 @@
         </div>
         <div id="objective">Find water, food and a medkit.</div>
         <div class="segments" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div id="wood" hidden></div>
       </section>
+      <div id="course" class="pane" hidden></div>
       <div id="performance" class="pane" hidden></div>
     </header>
     <canvas id="compass" width="760" height="112" aria-hidden="true"></canvas>
@@ -198,6 +200,7 @@
       <button data-panel="graphics" aria-pressed="false">Graphics</button>
     </nav>
     <section id="controls">
+      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings.</p>
       <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
       <dl>
         <dt>Walk</dt><dd>WASD or touch stick</dd>
@@ -238,9 +241,14 @@
       <p id="renderHelp"></p>
     </section>
     <section id="valley" hidden>
+      <div id="chart">
       <canvas id="atlas" width="900" height="900" aria-label="North-up valley map"></canvas>
       <div id="legend"></div>
-      <p id="destination"></p>
+      </div>
+      <div id="itinerary">
+        <div id="places" hidden></div>
+        <p id="destination"></p>
+      </div>
     </section>
     <section id="roster" hidden>
       <div class="row"><span>Survivor</span><span>Runs</span></div>

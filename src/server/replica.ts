@@ -2,8 +2,8 @@ import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { jetstream, jetstreamManager, type JetStreamClient } from '@nats-io/jetstream';
 import type { NatsConnection } from '@nats-io/transport-node';
-import { rulesDigest } from '../core/replay.ts';
-import { fingerprint, type Descriptor, type Envelope } from '../net/protocol.ts';
+import { islandDigest, rulesDigest } from '../core/replay.ts';
+import { FrameVerifier, type Envelope } from '../net/protocol.ts';
 import { bus, serverList, streamName, subjects } from './cluster.ts';
 import { attest, checkpointDigest, readIntent, Referee } from './referee.ts';
 
@@ -109,16 +109,16 @@ export class Replica {
 if (import.meta.main) {
   const [file, privateKey, bootstrap] = process.argv.slice(2);
   const text = readFileSync(file, 'utf8');
-  const descriptor: Descriptor = JSON.parse(text);
+  const { descriptor, manifest } = await FrameVerifier.open(text);
   const key = createPrivateKey(readFileSync(privateKey));
   const pub = createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
   const index = descriptor.validators.indexOf(pub);
-  if (index < 0 || descriptor.rulesDigest !== rulesDigest) throw Error('Key or ruleset mismatch');
-  const manifest = await fingerprint(text);
+  const islands = descriptor.world === 'tidelands';
+  if (index < 0 || descriptor.rulesDigest !== (islands ? islandDigest : rulesDigest)) throw Error('Key or ruleset mismatch');
   const saved = descriptor.version === '1.2';
   if (saved !== !!bootstrap) throw Error('Saved replicas require the local launcher');
   const initial = bootstrap ? JSON.parse(readFileSync(bootstrap, 'utf8')) : undefined;
-  const referee = new Referee(manifest, saved, initial);
+  const referee = new Referee(manifest, saved, initial, islands);
   const nc = await bus(serverList());
   await new Replica(nc, manifest, index, key, referee).run();
 }

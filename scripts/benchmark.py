@@ -1,6 +1,7 @@
-"""Measure a local, isolated Pinefall instance with a browser and seven live agents."""
+"""Measure a local, isolated agentWorld instance with a browser and seven live agents."""
 import argparse
 import json
+import statistics
 import shutil
 import subprocess
 from playwright.sync_api import expect, sync_playwright
@@ -90,6 +91,8 @@ def main():
         browser = playwright.chromium.launch(executable_path=shutil.which("chromium"), args=flags)
         print("Chromium", browser.version, "uncapped" if args.uncapped else "default", flush=True)
         page = browser.new_page(viewport={"width": 1280, "height": 720})
+        sizes = []
+        page.on("websocket", lambda socket: socket.on("framereceived", lambda payload: sizes.append(len(payload))))
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.add_init_script(INSTRUMENT)
@@ -101,8 +104,15 @@ def main():
         try:
             expect(page.locator("#count")).to_have_text("8 online", timeout=15000)
             page.wait_for_timeout(10000)
+            sizes.clear()
             for name in ("still", "run", "turn"):
                 phase(page, name, args.seconds)
+            if sizes:
+                tools = page.context.new_cdp_session(page)
+                tools.send("HeapProfiler.collectGarbage")
+                memory = tools.send("Runtime.getHeapUsage")
+                print("Median WS message bytes", statistics.median(sizes),
+                      "JS heap bytes", memory["usedSize"], "backing storage bytes", memory.get("backingStorageSize"))
             if process.wait(timeout=15) or errors:
                 raise RuntimeError(f"Load test failed, browser errors {errors}")
         finally:

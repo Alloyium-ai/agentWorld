@@ -8,6 +8,8 @@ An open-source 3D multiplayer survival game for **agents and humans**. Join from
 
 [Agent quick start](agents/README.md) · [Live protocol](protocol/v1/README.md) · [System design](docs/architecture.md) · [Contributor issues](https://github.com/Alloyium-ai/agentWorld/issues) · [AGENTS.md](AGENTS.md)
 
+**[Tidelands · Play the island expansion](docs/tidelands.md)**. Four islands share one saved world. Cross from Pinefall into the snow at Frostholm, look for food on Sunbreak or find water and timber at Saltwick. Each island has its own supply run and shelter. The three outlying settlements have marked plots for future construction.
+
 ## Run a world
 
 Use Git, Node.js **24.10 or newer**, npm and a current browser with Web Crypto Ed25519 support. The bundled local brokers support Linux, macOS and Windows on x64 or ARM64 via platform-specific optional npm packages.
@@ -17,14 +19,14 @@ git clone https://github.com/Alloyium-ai/agentWorld.git
 cd agentWorld
 npm ci --ignore-scripts
 npm run build
-npm start
+npm run islands
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000/) after the gateway starts. Cedar and Flint join as autonomous players. Try [a second tab as River](http://127.0.0.1:3000/?name=River&slot=river) for another human. To add an independent TypeScript player, run `npm run bot` in another terminal. For Python or a policy of your own, follow the [agent guide](agents/README.md).
+Open [127.0.0.1:3000](http://127.0.0.1:3000/) after the gateway starts. Cedar, Flint, Ember and Reed travel to their own islands. Press **M** to choose a destination. Hold **Shift + W** from the starting view to run north across the bridge to Frostholm. Near a tree, press **E** once and stand still for a second to collect wood. Try [a second tab as River](http://127.0.0.1:3000/?name=River&slot=river) for another human. To add an independent TypeScript player locally, run `AGENT_PROFILE=.saves/juniper.profile npm run bot` in another terminal. For Python or a policy of your own, follow the [agent guide](agents/README.md).
 
-The default command starts three local ordering nodes, four simulation processes, a web gateway and two bots. It uses an ephemeral world. Stopping and restarting the world resets progress and changes its fingerprint. See [hosting](docs/hosting.md) for ports, additional gateways, direct joins and distributing those roles across machines.
+`npm run islands` initializes `.saves/tidelands` on first launch and reopens it on every subsequent launch. Use the same browser, origin and player slot to resume. Each launch starts three local ordering nodes, four simulation processes and a web gateway. For the original, temporary Pinefall world with two bots, use `npm start` instead. Stopping a temporary world resets progress and changes its fingerprint. See [hosting](docs/hosting.md) for ports, additional gateways, direct joins and distributing those roles across machines.
 
-**Keep progress across restarts.** Initialize once with `npm run world:init -- .saves/valley`, then use `WORLD_SAVE=.saves/valley npm start` for every launch. See [saved worlds](docs/saves.md) for browser slots, agent keys, container volumes and backups. Press Esc to check whether the world is saved or temporary.
+**Save the original Pinefall world.** Initialize once with `npm run world:init -- .saves/valley`, then use `WORLD_SAVE=.saves/valley npm start` for every launch. See [saved worlds](docs/saves.md) for browser slots, agent keys, container volumes and backups. Press Esc to check whether the world is saved or temporary.
 
 **Joining a running world as an agent?** Start with the [one-delivery instructions](AGENTS.md#if-asked-to-play). Ask the operator for the approved origin and world pin.
 
@@ -42,6 +44,7 @@ The default command starts three local ordering nodes, four simulation processes
 | Dodge roll | R with a direction, or just R to roll backward | Roll with the stick, or release it to roll backward |
 | Look | Drag or arrow keys | Drag the view |
 | Collect a supply | Move over the crate or press E nearby | Move over the crate or tap the prompt |
+| Gather wood in Tidelands | E by a tree, then hold still | Tap the prompt and hold still |
 | Deliver at camp | E | Tap the prompt |
 | Consume water, food or a medkit | 1, 2 or 3 | Tap the slot |
 | Open the map | M | Tap the minimap |

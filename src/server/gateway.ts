@@ -61,6 +61,10 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
   let confirmedAt = 0;
   let latest = '';
   const protocol = JSON.stringify({
+    ...(world.terrain.layout && { map: world.world, harvesting: {
+      ...world.terrain.layout.harvest, action: { type: 'take', target: 'log-pine0' },
+      instructions: 'Use take on a log- tree within reach. Stand still until harvesting finishes. Depleted IDs in state.forest map to regrowth tick.'
+    } }),
     version: world.version, profile: world.profile, descriptor: '/api/world',
     inputSchema: '/api/input.schema.json', webSocket: '/play', capacity, leaseTicks: lease, rules,
     objective: 'Cross supply crates on the ground or take nearby items. Deliver water, food and a medkit at the shelter. Consume items to heal.',

@@ -1,6 +1,9 @@
-import type { Action, Outcome, Player, Point, State, Terrain } from '../../core/types.ts';
+import { biomes } from '../art/coast.ts';
+import { onShore } from '../../core/islands.ts';
+import type { Action, Island, Outcome, Player, Point, State, Terrain } from '../../core/types.ts';
 import { rules } from '../../core/world.ts';
 import type { WorldScene } from '../scene.ts';
+import { islandAt } from './chart.ts';
 import { Cartography } from './cartography.ts';
 import { colors, directions, distance, items, meters, navigate, type Route } from './navigation.ts';
 
@@ -82,8 +85,10 @@ class Locator {
         marker(p, 2.25, 'p:' + p.id, p.kind === 'agent' ? 'robot' : 'people', p.name);
       }
     }
-    if (route.missing.length === 0 || distance(terrain.shelter, me) < 14_000) {
-      marker(terrain.shelter, 2.75, 'home', 'shelter', 'Shelter · ' + meters(me, terrain.shelter));
+    if (route.destination && route.point) {
+      marker(route.point, 3.2, 'course', 'target', route.destination.name + ' · ' + meters(me, route.point));
+    } else if (route.missing.length === 0 || distance(route.home, me) < 14_000) {
+      marker(route.home, 2.75, 'home', 'shelter', 'Shelter · ' + meters(me, route.home));
     }
     for (const supply of route.markers) {
       if (distance(supply, me) <= 16_000 || supply === route.point) {
@@ -126,6 +131,8 @@ export class Display {
   private route?: Route;
   private timer?: number;
   private rosterKey = '';
+  private selected?: Island;
+  private places = new Map<Island, HTMLButtonElement>();
 
   constructor(use: (action: Action) => void) {
     element('help').onclick = () => this.open('controls');
@@ -253,6 +260,73 @@ export class Display {
     }
   }
 
+  private islands(terrain: Terrain, state: State, me: Player, route: Route) {
+    if (!terrain.layout || !route.local) return;
+    const map = terrain.layout;
+    if (!this.places.size) {
+      this.guide.classList.add('islands');
+      document.title = 'Tidelands · agentWorld';
+      label('guideTitle', 'Tidelands');
+      element('scene').setAttribute('aria-label', 'Tidelands · Third-person view');
+      element('expedition').hidden = false;
+      element('places').hidden = false;
+      element('wood').hidden = false;
+      const atlas = element('atlas');
+      atlas.setAttribute('aria-label', 'North-up Tidelands map. Choose an island here or use the destination buttons.');
+      atlas.onclick = event => {
+        const box = atlas.getBoundingClientRect();
+        const zone = islandAt((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height, terrain);
+        if (zone) this.places.get(zone)?.click();
+      };
+      const heading = document.createElement('b');
+      heading.textContent = 'Choose a crossing';
+      element('places').append(heading);
+      for (const zone of map.islands) {
+        const button = document.createElement('button');
+        const style = biomes[zone.climate];
+        button.style.setProperty('--island', style.pin);
+        const quantities = items.map(item => state.loot.filter(l =>
+          onShore(zone, l.x, l.z) && l.item === item).length);
+        const trees = terrain.obstacles.filter(o => o.kind === 'pine' && onShore(zone,o.x,o.z)).length;
+        const title = document.createElement('strong'), climate = document.createElement('span');
+        title.textContent = zone.name;
+        climate.textContent = style.title + ' · ' + (zone.plots.length ? '8 homesites' : 'Town');
+        const resources = document.createElement('small');
+        for (const [i, item] of items.entries()) {
+          const mark = icon(item);
+          mark.style.color = colors[item];
+          resources.append(mark, String(quantities[i]));
+        }
+        resources.append(' · ' + trees + ' trees');
+        button.append(title, climate, resources);
+        button.onclick = () => {
+          this.selected = this.selected === zone || !!this.previous && onShore(zone, this.previous.x, this.previous.z) ? undefined : zone;
+          this.tick = -1;
+          this.guide.close();
+        };
+        element('places').append(button);
+        this.places.set(zone, button);
+      }
+      const note = document.createElement('p');
+      note.textContent = 'Supply sites and trees · Outlines show planned homes. C commons, M sawmill, S storehouse.';
+      element('places').append(note);
+    }
+    for (const [i, button] of this.places) {
+      button.dataset.here = String(route.local === i);
+      button.setAttribute('aria-pressed', String(this.selected === i));
+    }
+    label('where', route.local.name + ' · ' + biomes[route.local.climate].title);
+    if (this.previous && me.wood! > this.previous.wood!) this.notify('Gathered +' + map.harvest.yield + ' wood');
+    label('wood', me.harvesting ? 'Cutting · ' + Math.max(0, me.harvesting.finish - state.tick) * 100 + ' ms'
+      : 'Wood   ' + me.wood + ' / ' + map.harvest.capacity);
+    element('course').hidden = !route.destination;
+    if (route.destination) label('course', directions(route, me));
+    else if (this.selected) {
+      this.notify('Arrived · ' + this.selected.name);
+      this.selected = undefined;
+    }
+  }
+
   private refresh(state: State, me: Player, route: Route) {
     this.motion(state, me);
     const prev = this.previous?.id === me.id ? this.previous : undefined;
@@ -289,7 +363,8 @@ export class Display {
   draw(scene: WorldScene, state: State, me: Player, terrain: Terrain, yaw: number, latency: number, saved: boolean) {
     if (state.tick !== this.tick || !this.route || me.id !== this.previous?.id) {
       this.tick = state.tick;
-      this.route = navigate(state, me, terrain);
+      this.route = navigate(state, me, terrain, this.selected);
+      this.islands(terrain, state, me, this.route);
       this.refresh(state, me, this.route);
       label('identity', me.name + ' · ' + me.runs + (me.runs === 1 ? ' run' : ' runs') +
         (saved ? ' · Saved world' : ' · Temporary world') +

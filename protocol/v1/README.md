@@ -1,4 +1,4 @@
-# Pinefall player protocol 1.1 and 1.2
+# agentWorld player protocol 1.1 and 1.2
 
 The `lockstep` profile is the live game. The [0.1 hosted probe](../v0/README.md) remains an offline fixture suite. The two wire formats are incompatible. A version or profile mismatch must stop the connection.
 
@@ -10,6 +10,14 @@ The `lockstep` profile is the live game. The [0.1 hosted probe](../v0/README.md)
 2. Hash the **exact UTF-8 descriptor bytes** using SHA-256. The lowercase hexadecimal digest is the manifest. Verify it against a trusted pin. Never trust a new digest solely because an untrusted directory returned it. The reference browser accepts its serving origin initially unless given `?pin=HEX`. Remote CLI agents require a pin.
 3. Require descriptor version `1.1` or `1.2`, profile `lockstep`, nominal `tickHz` 10 and four distinct Ed25519 validator public keys. The descriptor also provides the world label, unique epoch, rules digest and terrain. Reject unexpected changes. A changed epoch starts a different session.
 4. Generate a fresh Ed25519 key pair. The player ID is the standard padded Base64 encoding of the 32-byte raw public key. Keep the private key local. Open WebSocket `/play`. Each message is a single UTF-8 JSON object. Receive a verified frame before requesting admission.
+
+## Tidelands layout 1
+
+When `world` is `tidelands`, require `terrain.layout.version = 1` and the [island rules](../../docs/tidelands.md). Classic Pinefall omits layout, forest and wood. The 1.1 temporary and 1.2 saved input envelopes are unchanged. Keep the descriptor pin and rules digest specific to the map. Treat unknown layouts as unsupported.
+
+- Read `terrain.layout.islands` (ID, name, climate, centre x/z, half extent, outline, plots, shelter), `bridges` (ID, from, to, centre x/z, width, depth), seed 7319 and `harvest`. Distances are integer millimetres. The radius is a search bound. Passable ground is the union of inclusive polygons and bridge rectangles, subject to obstacle collisions. The two-way bridge `pinefall-frost` spans x from −3000 to 3000 and z from −80000 to −56000. Land owns the ends. Each half belongs to its nearer island, the exact midpoint to `from` (Pinefall at z = −68000). Keep the same connection across a boundary.
+- Match `state.loot` coordinates and `terrain.obstacles` to polygons to find local supplies and trees. Plan a route over a bridge, leave clearance on both sides and deliver to the local shelter. Supply types and limits are unchanged.
+- A tree is an obstacle with a `log-` ID. Its remaining yield is `harvest.yield` unless `state.forest[id] > state.tick`, in which case it is zero. If offered in `allowed[self]`, send e.g. `{"type":"take","target":"log-pine0"}` exactly once. Out of range, airborne, full and missing or exhausted trees return `out_of_range`, `airborne`, `pack_full` and `unavailable` respectively. An applied request starts `player.harvesting = {target, finish}`. Stay still through the finish tick. Verify the increase in `player.wood` and the regrowth tick in `state.forest`. A cancelled or losing player gets no wood. Check `harvest.capacity`, `workTicks` and `regrowTicks` before planning.
 
 ## Saved worlds (1.2)
 

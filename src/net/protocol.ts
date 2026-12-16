@@ -1,3 +1,4 @@
+import { archipelago } from '../core/islands.ts';
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
 
 export interface Descriptor {
@@ -76,7 +77,8 @@ export class FrameVerifier {
     if (pin !== undefined && manifest !== pin) throw Error('World fingerprint changed');
     const d: Descriptor = JSON.parse(text);
     if (d.profile !== 'lockstep' || !['1.1', '1.2'].includes(d.version) || d.tickHz !== 10 ||
-        d.terrain.radius !== 50_000 || d.terrain.obstacles.length > 512 ||
+        (d.world === 'tidelands' ? JSON.stringify(d.terrain) !== JSON.stringify(archipelago)
+          : d.terrain.radius !== 50_000 || !!d.terrain.layout) || d.terrain.obstacles.length > 512 ||
         d.validators.length !== 4 || new Set(d.validators).size !== 4) {
       throw Error('Unsupported world');
     }
@@ -104,6 +106,7 @@ export class FrameVerifier {
     if (this.descriptor.version === '1.2' && !/^[0-9a-f]{64}$/.test(obs.saveDigest ?? '')) {
       throw Error('Missing checkpoint digest');
     }
+    if (!!obs.state.forest !== !!this.descriptor.terrain.layout) throw Error('Map mismatch');
     if (obs.state.tick <= this.#tick) return null;
     this.#tick = obs.state.tick;
     return obs;

@@ -241,6 +241,8 @@ export class RasterView implements WorldView {
     return 360_000;
   }
 
+  invalidate() { this.last.identity(); }
+
   dispose() {
     this.domElement.width = this.domElement.height = 0;
   }

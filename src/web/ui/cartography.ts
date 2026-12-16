@@ -1,3 +1,4 @@
+import { chart } from './chart.ts';
 import type { Player, Point, State, Terrain } from '../../core/types.ts';
 import { bearing, colors, distance, type Route } from './navigation.ts';
 
@@ -164,6 +165,11 @@ export class Cartography {
     this.lastYaw = yaw;
     this.showingMap = expanded;
     drawCompass(yaw, route.point && bearing(player, route.point));
+    if (terrain.layout) {
+      chart(this.radar, state, player, terrain, yaw, route, false);
+      if (expanded) chart(this.atlas, state, player, terrain, yaw, route, true);
+      return;
+    }
     plot(this.radar, state, player, terrain, yaw, false);
     if (expanded) plot(this.atlas, state, player, terrain, yaw, true);
   }

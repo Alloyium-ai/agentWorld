@@ -1,3 +1,4 @@
+import { archipelago, islandLoot, layout, shelterAt, timber } from './islands.ts';
 import { placeLoot, terrain } from './map.ts';
 import {
   exampleDirection, finishTick, motion, rollStep, startTick, stride, validDirection, walkable
@@ -149,6 +150,33 @@ function crossesSupply({ x, z, dx, dz }: Player, loot: Loot): boolean {
   return (rx * dz - rz * dx) ** 2 <= radius2 * length2;
 }
 
+const forestry = layout.harvest;
+function treeStatus({ state, player }: Context, id: string): Status {
+  const tree = timber.get(id);
+  if (!tree || !state.forest || player.wood === undefined) return 'unavailable';
+  if (state.forest[id] > state.tick) return 'unavailable';
+  if (!near(player, tree)) return 'out_of_range';
+  if (!player.grounded || player.y) return 'airborne';
+  return player.wood + forestry.yield > forestry.capacity ? 'pack_full' : 'applied';
+}
+
+// Work is interruptible. Simultaneous completions resolve in signed roster order.
+function work(state: State) {
+  if (!state.forest) return;
+  for (const [id, ready] of Object.entries(state.forest)) if (ready <= state.tick) delete state.forest[id];
+  for (const player of state.players) {
+    const job = player.harvesting;
+    if (!job) continue;
+    if (player.dx || player.dz || treeStatus({ state, player }, job.target) !== 'applied') {
+      delete player.harvesting;
+    } else if (state.tick >= job.finish) {
+      player.wood! += forestry.yield;
+      state.forest[job.target] = state.tick + forestry.regrowTicks;
+      delete player.harvesting;
+    }
+  }
+}
+
 class Take extends ActionRule<'take'> {
   readonly type = 'take';
 
@@ -160,8 +188,16 @@ class Take extends ActionRule<'take'> {
   }
 
   choices(context: Context): Request<'take'>[] {
-    return context.state.loot.filter(loot => this.check(context, loot) === 'applied')
+    const choices: Request<'take'>[] = context.state.loot.filter(loot => this.check(context, loot) === 'applied')
       .map(loot => ({ type: this.type, target: loot.id }));
+    if (context.state.forest && !context.player.harvesting) {
+      for (const tree of timber.values()) {
+        if (near(context.player, tree) && treeStatus(context, tree.id) === 'applied') {
+          choices.push({ type: this.type, target: tree.id });
+        }
+      }
+    }
+    return choices;
   }
 
   private collect({ state, player }: Context, loot: Loot) {
@@ -180,6 +216,12 @@ class Take extends ActionRule<'take'> {
   }
 
   protected apply(context: Context, { target }: Request<'take'>): Status {
+    if (context.state.forest && target.startsWith('log-')) {
+      if (context.player.harvesting) return 'unavailable';
+      const status = treeStatus(context, target);
+      if (status === 'applied') context.player.harvesting = { target, finish: context.state.tick + forestry.workTicks };
+      return status;
+    }
     const loot = context.state.loot.find(entry => entry.id === target);
     if (!loot) return 'unavailable';
     const status = this.check(context, loot);
@@ -216,7 +258,7 @@ class Deliver extends ActionRule<'deliver'> {
   readonly type = 'deliver';
 
   private check(player: Player): Status {
-    if (!near(player, terrain.shelter)) return 'out_of_range';
+    if (!near(player, player.wood === undefined ? terrain.shelter : shelterAt(archipelago, player))) return 'out_of_range';
     return supplies.every(item => player.pack[item] > 0) ? 'applied' : 'incomplete_pack';
   }
 
@@ -248,7 +290,8 @@ export function allowed(state: State, id: string): Action[] {
   return actionRules.flatMap<Action>(rule => rule.choices({ player, state }));
 }
 
-export function genesis(): State {
+export function genesis(islands = false): State {
+  if (islands) return { tick: 0, players: [], loot: islandLoot(), forest: {} };
   return { tick: 0, players: [], loot: placeLoot() };
 }
 
@@ -294,6 +337,7 @@ function act(state: State, input: Extract<Input, { type: 'act' }>, seen: Set<str
 export function step(previous: State, inputs: Input[]): Step {
   const state: State = {
     tick: previous.tick + 1,
+    ...(previous.forest && { forest: { ...previous.forest } }),
     players: previous.players.map(startTick),
     loot: previous.loot.map(loot => ({ ...loot }))
   };
@@ -309,7 +353,11 @@ export function step(previous: State, inputs: Input[]): Step {
   for (const input of inputs) {
     switch (input.type) {
       case 'join':
-        if (!state.players.some(p => p.id === input.id)) state.players.push(spawn(state.players, input));
+        if (!state.players.some(p => p.id === input.id)) {
+          const player = spawn(state.players, input);
+          if (state.forest) player.wood = 0;
+          state.players.push(player);
+        }
         break;
       case 'leave':
         state.players = state.players.filter(p => p.id !== input.id);
@@ -321,11 +369,13 @@ export function step(previous: State, inputs: Input[]): Step {
   }
 
   for (const player of state.players) finishTick(player);
+  work(state);
   if (state.tick % rules.drainTicks === 0) {
     for (const player of state.players) {
       if (!previous.players.some(p => p.id === player.id)) continue;
       if (--player.health > 0) continue;
       const reset = spawn(state.players, player);
+      if (state.forest) { player.wood = 0; delete player.harvesting; }
       Object.assign(player, reset, { deaths: player.deaths + 1, runs: player.runs });
     }
   }

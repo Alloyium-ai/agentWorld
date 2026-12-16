@@ -199,7 +199,7 @@ export class Avatar extends Group {
       (from.y + (player.y - from.y) * blend) / 1000,
       (from.z + (player.z - from.z) * blend) / 1000
     );
-    const floor = floorAt(this.position.x * 1000, this.position.z * 1000) / 1000;
+    const floor = floorAt(this.position.x * 1000, this.position.z * 1000, player.wood !== undefined) / 1000;
     const surface = Number.isFinite(floor) ? floor : 0;
     this.position.y = Math.max(surface, this.position.y);
     const altitude = this.position.y - surface;

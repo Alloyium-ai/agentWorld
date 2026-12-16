@@ -2,7 +2,9 @@ import {
   Box3, DirectionalLight, FogExp2, HemisphereLight, Mesh, Object3D,
   PerspectiveCamera, Ray, Scene, Vector3
 } from 'three';
-import type { Point, State, Terrain } from '../core/types.ts';
+import { onShore, regionAt } from '../core/islands.ts';
+import { crossings, islandDetails, islandFloor } from './art/coast.ts';
+import type { Island, Point, State, Terrain } from '../core/types.ts';
 import { GpuView, softwareRendering, type WorldView } from './art/view.ts';
 import type { Quality } from './art/resolution.ts';
 import { RasterView } from './art/raster.ts';
@@ -33,7 +35,12 @@ export class WorldScene {
   private readonly sky = sky();
   private readonly avatars = new Map<string, Avatar>();
   private readonly supplies = new Map<string, Mesh>();
-  private readonly blockers: { mesh: Mesh; box: Box3 }[] = [];
+  private readonly blockers: { mesh: Mesh; box: Box3; tree?: string; depleted?: boolean }[] = [];
+  private readonly nearby = new Map<Island, Mesh[]>();
+  private readonly scenery: Mesh[] = [];
+  private readonly terrain: Terrain;
+  private readonly compact: boolean;
+  private lastTick = -1;
   private readonly arm = new Ray();
   private readonly hit = new Vector3();
   private readonly v = new Vector3();
@@ -47,6 +54,8 @@ export class WorldScene {
 
   constructor(canvas: HTMLCanvasElement, terrain: Terrain, choice: string) {
     const software = softwareRendering(choice);
+    this.terrain = terrain;
+    this.compact = software;
     canvas.dataset.renderer = software ? 'cpu' : 'webgl';
     this.sun.castShadow = true;
     this.sun.position.set(70, 82, 26);
@@ -58,38 +67,96 @@ export class WorldScene {
     this.sun.shadow.normalBias = .063;
     this.sun.shadow.bias = -.0003;
     this.stage.fog = new FogExp2(0xffe6bd, .012);
-    const { clouds, mountains } = horizon(software);
-    const floor = ground(terrain);
-    const foliage = meadow(terrain.radius / 1000, software);
+    const { clouds, mountains } = horizon(software, !!terrain.layout);
+    const floor = terrain.layout ? islandFloor(terrain) : ground(terrain);
+    const foliage = terrain.layout ? crossings(terrain.layout) : meadow(terrain.radius / 1000, software);
+    this.scenery.push(mountains, clouds, ...foliage);
     this.stage.add(this.sun, new HemisphereLight(0xfff5e9, 0x93a6bf, 1.899),
       this.sky, mountains, clouds, floor, ...foliage);
-    const rng = seeded(143);
-    for (const obstacle of terrain.obstacles) {
-      const mesh = landmark(obstacle, rng);
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.stage.add(mesh);
-      const box = new Box3().setFromObject(mesh);
-      if (obstacle.kind === 'pine') box.expandByScalar(-.749);
-      this.blockers.push({ mesh, box });
-    }
-    const marker = shelter();
-    marker.position.set(terrain.shelter.x / 1000, 0, terrain.shelter.z / 1000);
-    marker.castShadow = true;
-    this.blockers.push({ mesh: marker, box: new Box3().setFromObject(marker) });
-    this.stage.add(marker);
+    if (!terrain.layout) this.addLandmarks();
+    else this.stage.add(this.sun.target);
     if (software) {
       floor.geometry.computeBoundingBox();
-      this.renderer = new RasterView(canvas, floor, floor.material.map!.image as HTMLCanvasElement,
-        [mountains, clouds, ...foliage, ...this.blockers.map(b => b.mesh)]);
+      this.renderer = new RasterView(canvas, floor, floor.material.map!.image as HTMLCanvasElement, this.scenery);
     } else {
       this.renderer = new GpuView(canvas, this.stage);
       if (canvas.dataset.softwareGl) floor.material.map!.anisotropy = 1;
     }
   }
 
+  private addLandmarks(zone?: Island) {
+    const rng = seeded(zone ? zone.cut : 143);
+    const additions: Mesh[] = [];
+    if (zone) additions.push(islandDetails(zone, this.terrain, this.compact));
+    for (const obstacle of this.terrain.obstacles) {
+      if (zone && !onShore(zone, obstacle.x, obstacle.z)) continue;
+      const mesh = landmark(obstacle, rng, zone?.climate);
+      mesh.castShadow = mesh.receiveShadow = true;
+      additions.push(mesh);
+      const box = new Box3().setFromObject(mesh);
+      if (obstacle.kind === 'pine') box.expandByScalar(-.749);
+      this.blockers.push({ mesh, box, tree: obstacle.kind === 'pine' ? obstacle.id : undefined });
+    }
+    const marker = shelter();
+    const home = zone?.shelter ?? this.terrain.shelter;
+    marker.position.set(home.x / 1000, 0, home.z / 1000);
+    marker.castShadow = true;
+    this.blockers.push({ mesh: marker, box: new Box3().setFromObject(marker) });
+    additions.push(marker);
+    for (const mesh of additions) {
+      mesh.geometry.computeBoundingSphere();
+      mesh.updateMatrixWorld();
+      this.stage.add(mesh);
+      this.scenery.push(mesh);
+    }
+    if (zone) this.nearby.set(zone, additions);
+  }
+
+  private stream(state: State, me: Point) {
+    const map = this.terrain.layout!;
+    const current = regionAt(map, me.x, me.z)!;
+    let changed = false;
+    for (const i of map.islands) {
+      const loaded = this.nearby.get(i);
+      const gap = Math.max(Math.abs(i.x - me.x), Math.abs(i.z - me.z)) - i.half;
+      if (!loaded && gap < 64_000) {
+        this.addLandmarks(i);
+        changed = true;
+      } else if (loaded && gap > 75_000) {
+        this.stage.remove(...loaded);
+        for (const mesh of loaded) {
+          release(mesh);
+          this.scenery.splice(this.scenery.indexOf(mesh), 1);
+        }
+        const gone = new Set(loaded);
+        for (let j = this.blockers.length - 1; j >= 0; j--) {
+          if (gone.has(this.blockers[j].mesh)) this.blockers.splice(j, 1);
+        }
+        this.nearby.delete(i);
+        changed = true;
+      }
+    }
+    for (const b of this.blockers) {
+      if (!b.tree) continue;
+      const cut = (state.forest?.[b.tree] ?? 0) > state.tick;
+      if (cut !== !!b.depleted) { b.depleted = cut; changed = true; }
+    }
+    const light = this.sun.target.position;
+    if (light.x !== current.x / 1000 || light.z !== current.z / 1000) {
+      light.set(current.x / 1000, 0, current.z / 1000);
+      this.sun.position.set(70, 82, 26).add(light);
+      changed = true;
+    }
+    if (changed) this.renderer.invalidate();
+  }
+
   render(state: State, selfId: string, yaw: number, pitch: number, dt: number) {
     this.resize(dt);
     this.time += dt;
+    if (this.terrain.layout && this.lastTick !== state.tick) {
+      this.stream(state, state.players.find(p => p.id === selfId)!);
+      this.lastTick = state.tick;
+    }
     for (const [id, actor] of this.avatars) {
       if (state.players.some(p => p.id === id)) continue;
       this.stage.remove(actor);
@@ -107,6 +174,14 @@ export class WorldScene {
     }
     for (const loot of state.loot) {
       let mesh = this.supplies.get(loot.id);
+      if (this.terrain.layout && !this.nearby.has(regionAt(this.terrain.layout, loot.x, loot.z)!)) {
+        if (mesh) {
+          this.stage.remove(mesh);
+          this.supplies.delete(loot.id);
+          release(mesh);
+        }
+        continue;
+      }
       if (!mesh) {
         mesh = supplyCrate(loot.item);
         mesh.add(contactShadow());
@@ -158,8 +233,8 @@ export class WorldScene {
     this.arm.at(distance, this.camera.position);
     this.camera.rotation.set(-pitch + .118, -yaw, 0, 'YXZ');
     // Cut out only scenery between the player and orbiting camera.
-    for (const { box, mesh } of this.blockers) {
-      mesh.visible = !(this.arm.intersectBox(box, this.hit)
+    for (const { box, mesh, depleted } of this.blockers) {
+      mesh.visible = !depleted && (!this.terrain.layout || this.camera.position.distanceToSquared(mesh.position) < 86 ** 2) && !(this.arm.intersectBox(box, this.hit)
         && this.hit.distanceToSquared(this.arm.origin) < distance * distance);
     }
   }

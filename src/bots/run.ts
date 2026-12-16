@@ -14,7 +14,7 @@ let policy: Policy;
 let runs: number | undefined;
 client.onObservation = obs => {
   if (!policy) {
-    const navigator = new Scavenger(client.terrain!);
+    const navigator = new Scavenger(client.terrain!, process.env.AGENT_ISLAND);
     policy = model ? new ModelPlayer(navigator, model, message => console.log('%s · %s', name, message)) : navigator;
   }
   const me = obs.state.players.find(p => p.id === client.selfId)!;

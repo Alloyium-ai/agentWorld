@@ -1,14 +1,17 @@
 import { connect, type NatsConnection } from '@nats-io/transport-node';
 import { jetstreamManager, StorageType } from '@nats-io/jetstream';
 import { randomBytes } from 'node:crypto';
-import { rulesDigest } from '../core/replay.ts';
+import { archipelago } from '../core/islands.ts';
+import { islandDigest, rulesDigest } from '../core/replay.ts';
 import { terrain } from '../core/world.ts';
 import type { Descriptor } from '../net/protocol.ts';
 
-export function describe(validators: string[]): Descriptor {
+export function describe(validators: string[], world = 'pinefall'): Descriptor {
+  if (world !== 'tidelands' && world !== 'pinefall') throw Error('Unknown map');
+  const islands = world === 'tidelands';
   return {
-    version: '1.1', profile: 'lockstep', world: 'pinefall', epoch: randomBytes(16).toString('hex'),
-    tickHz: 10, rulesDigest, terrain, validators
+    version: '1.1', profile: 'lockstep', world, epoch: randomBytes(16).toString('hex'),
+    tickHz: 10, rulesDigest: islands ? islandDigest : rulesDigest, terrain: islands ? archipelago : terrain, validators
   };
 }
 

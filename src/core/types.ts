@@ -7,7 +7,20 @@ export type Obstacle = Point & {
   kind: 'cabin' | 'store' | 'truck' | 'pine' | 'rock' | 'tower' | 'tank';
   width: number; depth: number;
 };
+export type Plot = Point & {
+  use: 'home' | 'sawmill' | 'storehouse' | 'commons'; width: number; depth: number;
+};
+export type Island = Point & {
+  id: string; name: string; climate: 'forest' | 'highland' | 'prairie' | 'marsh';
+  half: number; cut: number; outline: Point[]; shelter: Point; plots: Plot[];
+};
+export type Bridge = Point & { id: string; from: string; to: string; width: number; depth: number };
+export type Layout = {
+  version: 1; seed: number; islands: Island[]; bridges: Bridge[];
+  harvest: { capacity: number; yield: number; workTicks: number; regrowTicks: number };
+};
 export type Terrain = {
+  layout?: Layout;
   radius: number;
   obstacles: Obstacle[];
   shelter: Point;
@@ -25,8 +38,9 @@ export type Player = Point & {
   health: number;
   pack: Record<Supply, number>;
   runs: number; deaths: number;
+  wood?: number; harvesting?: { target: string; finish: number };
 };
-export type State = { tick: number; players: Player[]; loot: Loot[] };
+export type State = { forest?: Record<string, number>; tick: number; players: Player[]; loot: Loot[] };
 export type Action =
   | { type: 'move'; dx: number; dz: number; pace?: Pace }
   | { type: 'jump'; power: JumpPower; dx: number; dz: number; pace?: Pace }

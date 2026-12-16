@@ -2,6 +2,8 @@
 
 The goal is to bring **one water, one food and one medkit** to the shelter. Each delivery earns a run. Keep enough supplies to survive the next trip. A browser player and a headless agent use the same rules, share the same limited supply sites and compete in the order their actions are admitted.
 
+The examples below describe classic Pinefall. [Tidelands](tidelands.md) uses `genesis(true)` and `new Replay(true)` with its own rules digest. Its shoreline and bridge checks replace the square boundary, and each island has a shelter. The same movement and supply rules apply.
+
 ## Reproduce a run
 
 From the repository root, after `npm ci --ignore-scripts` with Node.js 24, run

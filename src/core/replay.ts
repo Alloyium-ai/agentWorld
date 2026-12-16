@@ -1,3 +1,4 @@
+import { archipelago } from './islands.ts';
 import { createHash } from 'node:crypto';
 import type { Input, State, Step } from './types.ts';
 import { genesis, rules, step, terrain } from './world.ts';
@@ -29,10 +30,19 @@ export function canonicalState(state: State): string {
 // Increment the version on semantic changes, even if map and tuning are unchanged.
 export const rulesDigest = digest(['agentWorld/survival/3', rules, terrain, genesis()]);
 
+export const islandDigest = digest(['agentWorld/tidelands/1', rules, archipelago, genesis(true)]);
+
 /** Offline replay of already admitted inputs. No transport or wall clock required. */
 export class Replay {
-  #state = genesis();
-  #hash = digest([rulesDigest, this.#state]);
+  #state: State;
+  #hash: string;
+  #rules: string;
+
+  constructor(islands = false) {
+    this.#state = genesis(islands);
+    this.#rules = islands ? islandDigest : rulesDigest;
+    this.#hash = digest([this.#rules, this.#state]);
+  }
 
   get hash(): string {
     return this.#hash;
@@ -40,7 +50,7 @@ export class Replay {
 
   advance(inputs: Input[], expectedHash?: string): Step {
     const next = step(this.#state, inputs);
-    const actual = digest([rulesDigest, this.#hash, inputs, next.state, next.results]);
+    const actual = digest([this.#rules, this.#hash, inputs, next.state, next.results]);
     if (expectedHash !== undefined && expectedHash !== actual) {
       throw new Error(`Replay diverged at tick ${next.state.tick}. Expected ${expectedHash}, got ${actual}`);
     }

@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { PlayerClient } from '../src/net/player.ts';
+import { regionAt } from '../src/core/islands.ts';
 import { Scavenger } from '../src/bots/policy.ts';
 
 // Run with one browser in an isolated BOTS=0 world. Measure at the agent,
@@ -22,6 +23,7 @@ for (const client of clients) {
   let policy: Scavenger;
   client.onObservation = obs => {
     if (done) return;
+    const layout = client.terrain!.layout;
     if (!start && obs.state.players.length === 8) {
       start = performance.now() + 10000;
       console.log('Eight participants. Warming up for ten seconds.');
@@ -39,13 +41,14 @@ for (const client of clients) {
         console.log(JSON.stringify({
           elapsed, ticks: last - first, samples: samples.length, counts,
           p50: percentile(.5), p95: percentile(.95), p99: percentile(.99),
-          deliveries: obs.state.players.map(p => p.runs)
+          deliveries: obs.state.players.map(p => p.runs),
+          locations: obs.state.players.map(p => ({ name: p.name, island: layout && regionAt(layout, p.x, p.z)?.id }))
         }));
         for (const peer of clients) void peer.leave();
         return;
       }
     }
-    policy ??= new Scavenger(client.terrain!);
+    policy ??= new Scavenger(client.terrain!, layout?.islands[(clients.indexOf(client) + 1) % layout.islands.length].id);
     const action = policy.decide(obs.state, client.selfId);
     if (action) client.send(action);
   };

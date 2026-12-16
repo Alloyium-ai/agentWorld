@@ -11,6 +11,8 @@ import { Identity, type Envelope, type Frame, type Observation } from '../src/ne
 import { fileProfile } from '../src/bots/profile.ts';
 import { attest, checkpointDigest, lease, readIntent, Referee } from '../src/server/referee.ts';
 import { initialize, SavedWorld } from '../src/server/saves.ts';
+import { layout } from '../src/core/islands.ts';
+import type { Action } from '../src/core/types.ts';
 import { allowed, rules } from '../src/core/world.ts';
 
 const world = 'a'.repeat(64);
@@ -84,6 +86,44 @@ test('leave, same-name stranger, lease expiry and takeover preserve exactly one 
   const resumed = ref.apply([await enter(fourth)]).state.players[0];
   assert.equal(resumed.pack.water, 1);
   assert.ok(resumed.health < 100);
+});
+
+test('a saved island restores the same forest clock and raw wood exactly once', async t => {
+  const dir = temp(t);
+  const manifest = await initialize(dir, 'tidelands');
+  const save = await SavedWorld.open(dir);
+  const [owner, player, next] = await Promise.all([Identity.create(), Identity.create(), Identity.create()]);
+  const ref = new Referee(manifest, true, undefined, true);
+  ref.apply([await admission(player, owner, 0, manifest)]);
+  const act = async (action: Action) => {
+    const tick = ref.tick;
+    const envelope = await player.sign({ manifest, tick, input: {
+      type: 'act', id: player.id, seq: tick, observedTick: tick, action
+    } });
+    assert.equal(ref.apply([envelope]).results[0].status, 'applied');
+    return envelope;
+  };
+  for (let n = 0; n < 16; n++) await act({ type: 'move', dx: -100, dz: 0 });
+  for (let n = 0; n < 6; n++) await act({ type: 'move', dx: 0, dz: -100 });
+  const target = 'log-pine0';
+  const harvest = await act({ type: 'take', target });
+  for (let n = 1; n < layout.harvest.workTicks; n++) ref.apply([]);
+  const obs = ref.apply([harvest]);
+  assert.equal(obs.state.players[0].wood, layout.harvest.yield);
+  assert.equal(obs.state.forest![target], ref.tick + layout.harvest.regrowTicks);
+  const raw = ref.checkpoint()!;
+  save.commit(certify(dir, obs, raw), raw);
+  save.close();
+
+  const restored = await SavedWorld.open(dir);
+  assert.throws(() => new Referee(manifest, true, restored.initial), /Wrong checkpoint map/);
+  const copy = new Referee(manifest, true, restored.initial, true);
+  restored.close();
+  copy.apply([]);
+  const view = copy.apply([await admission(next, owner, copy.tick, manifest), harvest]);
+  assert.deepEqual(view.state.players, [{ ...obs.state.players[0], id: next.id }]);
+  assert.deepEqual(view.state.forest, obs.state.forest);
+  assert.equal(view.allowed[next.id].some(a => a.type === 'take' && a.target === target), false);
 });
 
 test('recover from just the signed checkpoint, preserving loot and rejecting pre-boot commands', async t => {
