@@ -384,7 +384,7 @@ export class Display {
       'Find ' + formatter.format(needed) + '.');
     document.querySelectorAll('.segments i').forEach((node, i) => node.classList.toggle('filled', i < progress));
     const interact = element('interact');
-    const prompt = me.room ? (atExit(me) ? 'Exit to Pinefall' : 'PMfun markets') : route.prompt;
+    const prompt = me.room ? (atExit(me) ? 'Exit to Pinefall' : 'BTC markets') : route.prompt;
     interact.hidden = !me.room && !route.interact && !route.casino;
     if (interact.lastElementChild!.textContent !== prompt) interact.lastElementChild!.textContent = prompt;
     label('destination', me.room ? 'E opens the market board. X returns to Pinefall.' : directions(route, me));

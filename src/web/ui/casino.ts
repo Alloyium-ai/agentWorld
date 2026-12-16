@@ -1,3 +1,5 @@
+import type { Listings, Screens } from '../../markets/contracts.ts';
+import { Exchange } from './exchange.ts';
 import { drawHistory } from '../art/tickers.ts';
 import { pm, tradable, usd, type Board, type Book } from '../../pmfun/markets.ts';
 import { parseStake, review, submit, type Review, type Wallet } from '../../pmfun/wallet.ts';
@@ -30,13 +32,22 @@ export class Casino {
   private timer?: number;
   private generation = 0;
   private loaded = false;
-  board?: Board;
+  board?: Screens;
+  private directory?: number;
+  private exchange = new Exchange();
   private item?: Review;
   private busy = false;
 
   constructor() {
+    for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-venue]')) {
+      tab.onclick = () => {
+        if (tab.getAttribute('aria-pressed') === 'true') return;
+        this.select(tab.dataset.venue!);
+      };
+    }
     node('exitVenue').onclick = () => this.leave();
     this.dialog.onclose = () => {
+      this.exchange.hide();
       this.session++;
       this.cancel();
       this.ticket.reset();
@@ -57,12 +68,31 @@ export class Casino {
     node('confirm').onclick = () => { if (this.item) void this.request(true); };
   }
 
+  private select(venue: string) {
+    this.session++;
+    this.cancel();
+    this.ticket.reset();
+    node('entryMessage').textContent = '';
+    for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-venue]')) {
+      tab.setAttribute('aria-pressed',String(tab.dataset.venue === venue));
+    }
+    const kai = venue === 'pmfun';
+    node('kai').hidden = !kai;
+    if (kai) {
+      this.exchange.hide();
+      if (this.loaded) this.updateDesk();
+    } else this.exchange.show(venue === 'hyperliquid');
+    this.dialog.scrollTop = 0;
+  }
+
   setInside(inside: boolean) {
     if (inside === (this.timer !== undefined)) return;
     const id = ++this.generation;
     if (!inside) {
       this.leave();
       clearInterval(this.timer);
+      clearInterval(this.directory);
+      this.exchange.clear();
       this.timer = undefined;
       this.loaded = false;
       this.board = undefined;
@@ -71,17 +101,24 @@ export class Casino {
     const refresh = async () => {
       const board = await this.fetch().catch(() => undefined);
       if (id !== this.generation) return;
-      this.board = board;
+      this.board = { ...(board ?? { fetched:0 }), listings:this.board?.listings };
       this.loaded = true;
       if (this.dialog.open && !this.busy) this.updateDesk();
     };
+    const listings = async () => {
+      const data = await this.listings().catch(() => undefined);
+      if (id !== this.generation) return;
+      this.board = { ...(this.board ?? { fetched:0 }), listings:data };
+      this.exchange.refresh(data);
+    };
+    this.directory = window.setInterval(listings, 10000);
+    void listings();
     this.timer = window.setInterval(refresh, 20000);
     void refresh();
   }
 
   enter() {
     if (this.dialog.open || this.timer === undefined) return;
-    this.session++;
     this.dialog.showModal();
     node('venue').focus();
     this.dialog.scrollTop = 0;
@@ -92,8 +129,8 @@ export class Casino {
     node('raceList').replaceChildren();
     this.races();
     node('raceStatus').textContent = 'Requesting races…';
-    if (this.loaded) this.updateDesk();
-    else this.paintHistory();
+    this.select('pmfun');
+    if (!this.loaded) this.paintHistory();
   }
 
   private paintHistory() {
@@ -108,6 +145,12 @@ export class Casino {
   }
 
   leave() { if (this.dialog.open) this.dialog.close(); }
+
+  private async listings(): Promise<Listings> {
+    const response = await fetch('/api/markets', { cache:'no-store', redirect:'error', signal:AbortSignal.timeout(7500) });
+    if (!response.ok) throw Error('Venue data unavailable');
+    return response.json();
+  }
 
   private async fetch(): Promise<Board> {
     const response = await fetch('/api/pmfun', { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) });

@@ -205,7 +205,7 @@ function room(a:Batch, glow:Batch) {
       glow.column(trim,side*10.08,1.4,z,.135,.38);
       pendant(a,glow,side*10.2,3.33,z);
     }
-    for (const z of [1.75,5.87]) pendant(a,glow,side*6,5,z);
+    for (const z of [1.75,5.87]) pendant(a,glow,side*6,z < 3 ? 6.05 : 5,z);
     a.box(brass,1.63*side,2.31,9.38,.14,4.62,.36);
     a.box(wood,.815*side,2,9.41,1.59,4,.23);
     a.box(black,.815*side,2.5,9.25,1.18,1.64,.07);

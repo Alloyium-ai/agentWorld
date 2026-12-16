@@ -201,7 +201,7 @@
       <button data-panel="graphics" aria-pressed="false">Graphics</button>
     </nav>
     <section id="controls">
-      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings. The purple diamond marks PMfun at the Pinefall market. Press E at its front door to enter the KAI bar. Inside, press E for markets, M for the floor plan or X to return to Pinefall.</p>
+      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings. The purple diamond marks PMfun at the Pinefall market. Press E at its front door to enter the KAI bar. Inside, press E to see KAI PMfun, Polymarket and Hyperliquid, M for the floor plan or X to return to Pinefall.</p>
       <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
       <dl>
         <dt>Walk</dt><dd>WASD or touch stick</dd>
@@ -260,10 +260,47 @@
   <dialog id="casino" aria-labelledby="venue">
     <header>
       <span class="chip" aria-hidden="true">♦</span>
-      <div><small>KAI · Casino bar</small><h2 id="venue" tabindex="-1">PMfun</h2></div>
+      <div><small>KAI · Casino bar</small><h2 id="venue" tabindex="-1">BTC markets</h2></div>
       <button type="button" id="exitVenue" aria-label="Back to casino bar">×</button>
     </header>
-    <section>
+    <nav id="venues" aria-label="Market venue">
+      <button data-venue="pmfun" aria-pressed="true">KAI PMfun</button>
+      <button data-venue="polymarket" aria-pressed="false">Polymarket</button>
+      <button data-venue="hyperliquid" aria-pressed="false">Hyperliquid</button>
+    </nav>
+    <section id="exchange" hidden>
+      <div class="venueLine">
+        <h3 id="contractTitle"></h3>
+        <div id="durations" role="group" aria-label="BTC market duration">
+          <button data-duration="5m" aria-pressed="false">5 min</button>
+          <button data-duration="15m" aria-pressed="false">15 min</button>
+          <button data-duration="1h" aria-pressed="true">1 hour</button>
+        </div>
+      </div>
+      <p id="roundInfo" role="status"></p>
+      <div id="outcomeBoard" hidden>
+        <div class="marketClock">
+          <div><small id="thresholdLabel"></small><strong id="threshold"></strong></div>
+          <div><small>Time left</small><strong id="remaining"></strong></div>
+        </div>
+        <div id="bestAsks">
+          <div><span id="upName"></span><strong id="upAsk"></strong></div>
+          <div><span id="downName"></span><strong id="downAsk"></strong></div>
+        </div>
+        <div class="marketCaption"><span id="plotTitle"></span><span id="bookTime"></span></div>
+        <canvas id="oddsChart" width="1200" height="294" role="img"></canvas>
+        <p id="resolutionRule"></p>
+        <div id="tradeLinks">
+          <a id="officialMarket" target="_blank" rel="noopener noreferrer"></a>
+          <a id="otherSide" target="_blank" rel="noopener noreferrer" hidden>Review No</a>
+        </div>
+      </div>
+      <div id="venueOffline" hidden>
+        <a id="browseVenue" target="_blank" rel="noopener noreferrer"></a>
+      </div>
+      <p class="venueFoot">Real funds at risk. Prices are indicative. Check the exact round, rules, fees and eligibility on the venue before signing. Orders and settlement stay with the venue.</p>
+    </section>
+    <section id="kai">
       <div class="quote">
         <small>cbBTC / USDG &nbsp; · &nbsp; 1 hour</small>
         <strong id="btcQuote">—</strong>
@@ -291,7 +328,7 @@
       <div id="raceStatus"></div>
       <div id="raceList"></div>
       <div class="venueLine"><small>Robinhood Chain · 4663</small><a id="raceBrowse" target="_blank" rel="noopener noreferrer">Browse on PMfun</a></div>
-      <p class="venueFoot">The world keeps running. Press Esc or × to return to Pinefall.</p>
+      <p class="venueFoot">The world keeps running. Press Esc or × to return to the bar.</p>
     </section>
   </dialog>
   <noscript>Enable JavaScript to play the 3D game.</noscript>

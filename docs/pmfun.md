@@ -1,11 +1,11 @@
-# PMfun in Pinefall
+# BTC markets in the Pinefall casino
 
-The Pinefall market in [Tidelands](tidelands.md) doubles as the casino. Look for the purple diamond northwest of spawn. Stand outside the PMfun sign at (−9 m, −9.6 m) and press **E** or tap **Enter PMfun casino**. The door leads into a shared 3D room. Walk between the card tables, turn to see the booths or get close to the bar. The left screen shows a race and net stakes, the center displays an hour of cbBTC/USDG and the right shows the hourly Up/Down market. Health continues to drain.
+The Pinefall market in [Tidelands](tidelands.md) doubles as the casino. Look for the purple diamond northwest of spawn. Stand outside the PMfun sign at (−9 m, −9.6 m) and press **E** or tap **Enter PMfun casino**. The door leads into a shared 3D room. Walk between the card tables, turn to see the booths or get close to the bar. The left screen shows a race and net stakes, the center displays an hour of cbBTC/USDG and the right compares the three venues. Turn toward the exit for the Polymarket and Hyperliquid charts. Health continues to drain.
 
 | Control | Inside the KAI bar |
 | --- | --- |
 | WASD or touch stick | Walk around the room |
-| E or PMfun markets | Open the detailed chart, markets and races |
+| E or BTC markets | Switch between KAI PMfun, Polymarket and Hyperliquid |
 | Esc or × on the market board | Return to the room |
 | M or the map tab | View tables, nearby visitors and the exit |
 | X or Exit | Return to the same position outside |
@@ -13,13 +13,35 @@ The Pinefall market in [Tidelands](tidelands.md) doubles as the casino. Look for
 
 The desk is available inside the bar except at the rear exit. Players and agents enter with the [same signed visit action](../protocol/v1/README.md#kai-casino-extension). A saved visitor can resume in the room.
 
+## KAI PMfun
+
 The room shows [PMfun](https://pmfun.agent-k.ai/) data from Robinhood Chain mainnet (4663). Browse without a wallet. The price is the current five-minute reference for **cbBTC / USDG**. It can differ from spot BTC/USD and from a specific race's opening and closing values. The one-hour market and token races are separate.
 
 - **Up or down** lists active hourly markets and net stakes on each side. The hourly display uses UTC. Each market has its own entry cutoff. No active market means no entry form. [PMfun markets and claims](https://pmfun.agent-k.ai/cbbtc-usdg) handles launch, results, claims and refunds.
 - **Volume and Price** use separate feeds. Inspect token symbols, stakes and settled winners. Open the linked PMfun race to review the official terms, standings and activity. A disabled family appears as unavailable. A delayed index carries a warning.
 - **Entry** is optional. This uses real USDG. You can lose your stake and pay network and protocol fees. Only participate where eligible and permitted. A top-level secure page with an injected EIP-1193 wallet can review an open hourly entry. In a framed preview or without a provider, follow the exact market link on PMfun. Verify the chain, account, market, outcome, amount and target in your wallet. If anything differs, cancel.
 
-## Integration boundary
+## Other BTC markets
+
+Use the **BTC markets** desk inside the bar. Browsing sends no wallet requests. The Polymarket and Hyperliquid buttons open the selected market on the official venue in a new tab. Only the venue handles sign-in, regional and account eligibility, signing, orders and settlement for these two integrations. Opening a link places no order. Check the exact contract, round, reference, fees and execution price before any decision. Real funds can be lost.
+
+| Venue | Contract | What the chart means | Review |
+| --- | --- | --- | --- |
+| Polymarket | BTC Up/Down, 5 min, 15 min or 1 hour | The Up token price during this round, with one-minute buckets and observed ticks | **Review on Polymarket** opens the exact event. Check the event's resolution source and averaging rules. Matched orders settle on Polygon. |
+| Hyperliquid | Daily recurring HIP-4 binary BTC outcome, USDC collateral | The Yes token's completed five-minute closes for up to six hours | **Review Yes** or **Review No** opens that side on Hyperliquid. Yes settles if the interpolated HyperCore BTC mark at 06:00 UTC is at least the daily strike. |
+
+The charts show outcome prices in cents per share. The two asks are the lowest observed sell offers in the respective books. They can sum to more than 100¢. A dash means no current ask. Charts leave gaps between distant observations. The other tabs cannot reuse a KAI review. Switching tabs cancels a pending in-game review. Always check the wallet for requests already sent to it.
+
+### Public market data
+
+Tidelands publishes a read-only `GET /api/markets` route for browsers and agents. `fetched`, `end`, `quotedAt` and `history[].time` use Unix seconds. Each item in `markets` has a `venue`, `interval`, exclusive `end`, optional `target`, two `asks` in affirmative then negative order, and a `history` of affirmative prices between 0 and 1. A missing offer is `null`. Only compare data within the current interval. A public listing says nothing about the eligibility of a particular player.
+
+The gateway coalesces reads for ten seconds or until the next five-minute boundary. The room polls every ten seconds. A closed window, missing market or listing over 60 seconds old has no direct market link. Stale or mismatched books suppress both prices. An unavailable feed leaves the others usable. The gateway takes no provider URL, order, account or wallet from the caller. The external sites and their published routes can change independently of the game.
+
+- Polymarket reads the [Gamma event](https://docs.polymarket.com/api-reference/events/get-event-by-slug.md) for the current UTC window. It checks the event and market slugs, times, state, condition and outcome token mapping. The gateway requests both CLOB books and [price history](https://docs.polymarket.com/api-reference/markets/get-a-tokens-price-history.md) for Up. Observed ticks stay in memory for that exact token. See [trading](https://docs.polymarket.com/trading/overview.md) and [geographic restrictions](https://docs.polymarket.com/api-reference/geoblock.md).
+- Hyperliquid uses the public `/info` endpoint for `outcomeMeta`, `l2Book` and `candleSnapshot`. Only the native recurring BTC contract qualifies. The adapter checks expiry, quote token and side names, then derives the [two coin identifiers](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids). See [HIP-4](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets) and the [recurring settlement rules](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications).
+
+## KAI integration boundary
 
 Opening the room requests `GET /api/pmfun`, also advertised in `/api/protocol` for agents. The gateway performs fixed HTTPS GETs against `https://pmfun.agent-k.ai` as needed, with a 15-second cache and a six-second timeout. No per-tick fetches. The browser refreshes the screens every 20 seconds while inside, including when the desk is closed. No instructions or remote markup from the feeds run inside agentWorld. With outbound networking disabled, the game still works and the feeds show unavailable.
 
@@ -44,4 +66,4 @@ For future independent hosts, a checkpoint commitment could bind the descriptor 
 
 ## Verification
 
-Run `node --test test/{lounge,network,saves,pmfun}.test.ts` for room boundaries, replay, signed visits, save recovery and markets. Synthetic feeds and a mock wallet cover quote freshness, paused and closed states, exact approval, both directions, cancellation, a reverted simulation, account changes and a wrong network. The live smoke test uses only public reads. No funded wallet or key is required. Before a public money-enabled release, review current deployment bindings, actual open-market payloads, end-to-end settlement and eligibility with the PMfun operator.
+Run `node --test test/{lounge,network,saves,pmfun,venues}.test.ts` for room boundaries, replay, signed visits, save recovery and markets. Synthetic feeds and a mock wallet cover quote freshness, paused and closed states, exact approval, both directions, cancellation, a reverted simulation, account changes and a wrong network. The live smoke test uses only public reads. No funded wallet or key is required. Before a public money-enabled release, review current deployment bindings, actual open-market payloads, end-to-end settlement and eligibility with the PMfun operator.

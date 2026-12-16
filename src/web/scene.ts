@@ -10,7 +10,7 @@ import type { Quality } from './art/resolution.ts';
 import { RasterView } from './art/raster.ts';
 import { Avatar, supplyCrate } from './art/actors.ts';
 import { Interior } from './art/interior.ts';
-import type { Board } from '../pmfun/markets.ts';
+import type { Screens } from '../markets/contracts.ts';
 import { release, seeded } from './art/geometry.ts';
 import { contactShadow, ground, horizon, meadow, sky } from './art/landscape.ts';
 import { landmark, shelter } from './art/settlement.ts';
@@ -140,7 +140,7 @@ export class WorldScene {
     if (changed) this.renderer.invalidate();
   }
 
-  render(state: State, selfId: string, yaw: number, pitch: number, dt: number, board?: Board) {
+  render(state: State, selfId: string, yaw: number, pitch: number, dt: number, board?: Screens) {
     const inside = !!state.players.find(p => p.id === selfId)?.room;
     this.resize(dt, inside);
     this.time += dt;

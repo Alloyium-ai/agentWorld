@@ -519,3 +519,51 @@ body:not(.indoors) #exitLounge,
   .indoors #players { padding: 0 8px; }
   .indoors #players svg, .indoors #players .signal { display: none; }
 }
+
+/* The desk changes venue without moving the player or opening a wallet. */
+#venues button { padding-block: 9px 12px; color: #c9cadd; }
+#venues button[aria-pressed=true] { color: #ffcf87; }
+#venues [data-venue=polymarket][aria-pressed=true] { color: #9ac2ff; border-color: currentColor; }
+#venues [data-venue=hyperliquid][aria-pressed=true] { color: #74eed6; border-color: currentColor; }
+#exchange { --accent: #a5cbff; --tint: #2a4268; }
+#exchange.daily { --accent: #8bf3d8; --tint: #164647; }
+#exchange .venueLine { margin-top: 0; }
+#durations { display: flex; gap: 3px; background: #080d1988; padding: 3px; border-radius: 9px; }
+#durations button { color: #bcbdd2; border-radius: 6px; padding: 5px 10px; font-size: 13px; font-weight: 700; }
+#durations [aria-pressed=true] { color: #fff; background: #31538a; }
+#exchange :is(#roundInfo,#resolutionRule) { color: #c7cbe1; font-size: 13px; }
+.marketClock, #bestAsks, .marketCaption, #tradeLinks { display: flex; justify-content: space-between; gap: 10px; }
+.marketClock { padding: 14px 16px; margin: 12px 0 9px; background: linear-gradient(120deg,var(--tint),#1d2133); border-radius: 11px; }
+.marketClock div + div { text-align: right; }
+#exchange small { color: var(--accent); }
+.marketClock strong { display: block; font-size: clamp(19px,5vw,26px); font-variant-numeric: tabular-nums; }
+#bestAsks > div {
+  display: flex; align-items: center; justify-content: space-between; flex: 1; color: #7ce8c9;
+  background: #173235; padding: 10px 14px; border-radius: 9px; font-size: 14px; font-weight: bold;
+}
+#bestAsks > div + div { color: #ff93aa; background: #392337; }
+#bestAsks strong { font: bold 19px var(--mono); }
+.marketCaption { color: #b3b9d1; font-size: 12px; margin: 16px 0 7px; flex-wrap: wrap; }
+#oddsChart { display: block; width: 100%; border-radius: 8px; margin-bottom: 10px; }
+@media (min-width: 650px) and (max-height: 820px) {
+  #casino header { padding-top: 12px; }
+  #venues { padding-top: 8px; }
+  #exchange { padding-block: 11px 14px; }
+  #exchange .venueFoot { margin-top: 8px; padding-top: 7px; }
+  #oddsChart { max-height: 17vh; }
+  .marketClock { padding-block: 9px; }
+}
+#tradeLinks { margin-top: 12px; }
+#exchange #tradeLinks a {
+  flex: 1; background: var(--accent); color: #152536; padding: 11px 8px; text-align: center;
+  font-size: 15px; font-weight: 800; border-radius: 9px;
+}
+#exchange #tradeLinks #otherSide { background: #ffb1c0; color: #351728; }
+#venueOffline { padding: 25px 0; }
+@media (max-width: 530px) {
+  #bestAsks > div { flex-direction: column; align-items: start; padding: 8px 11px; }
+  .marketClock { padding: 10px 12px; }
+  #venues button { font-size: 12px; }
+  #exchange #tradeLinks a { font-size: 14px; }
+  #exchange .marketCaption { gap: 4px; }
+}

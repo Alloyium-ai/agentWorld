@@ -1,4 +1,6 @@
 import { tradable, usd, type Board, type Sample } from '../../pmfun/markets.ts';
+import { cents, freshAsks, liveMarket, type Screens, type Instrument } from '../../markets/contracts.ts';
+import { oddsPlot } from './odds.ts';
 import { Panel } from './panel.ts';
 
 type Pen = CanvasRenderingContext2D;
@@ -81,24 +83,49 @@ export function drawHistory(c: Pen, w: number, h: number, board?: Board, compact
   c.restore();
 }
 
+function venueScreen(panel: Panel, day: boolean, m: Instrument | undefined, now: number) {
+  panel.paint((c,w,h) => {
+    backdrop(c,w,h,day ? '#154640' : '#193766');
+    label(c,day ? 'Hyperliquid' : 'Polymarket',28,48,50,day ? green : '#9fc2ff');
+    label(c,day ? 'BTC  /  1D' : 'BTC  /  1H',w-28,48,36,ivory,'right');
+    if (!m) {
+      label(c,'Round unavailable',w/2,h/2,35,muted,'center');
+      return;
+    }
+    const valid = freshAsks(m,now);
+    label(c,(day ? 'YES  ' : 'UP  ') + (valid ? cents(m.asks[0]) : '—'),28,109,41,green);
+    label(c,(day ? 'NO  ' : 'DOWN  ') + (valid ? cents(m.asks[1]) : '—'),w-28,109,41,red,'right');
+    oddsPlot(c,m,now,29,146,w-58,h-216,true);
+    label(c,day ? 'YES  /  5 MIN' : 'UP  /  PRICE',27,h-34,28,muted);
+    label(c,'ENDS  '+clock(m.end)+' UTC',w-27,h-34,28,gold,'right');
+  });
+}
+
 export class Tickers {
   readonly center = new Panel(9.9,4.06,0,5.28,-6.50);
   readonly left = new Panel(5.35,3.55,-8.23,5.12,-5.48,.354);
   readonly right = new Panel(5.35,3.55,8.23,5.12,-5.48,-.354);
-  readonly panels = [this.center,this.left,this.right];
-  private last?: Board;
+  readonly poly = new Panel(6.75,3.85,5.98,4.25,8.97,Math.PI);
+  readonly hyper = new Panel(6.75,3.85,-5.98,4.25,8.97,Math.PI);
+  readonly panels = [this.center,this.left,this.right,this.poly,this.hyper];
+  private last?: Screens;
   private key = '';
 
-  update(board?: Board) {
+  update(board?: Screens) {
     const book = board?.btc;
     const now = Date.now()/1000;
     const current = !!book?.ready && now-book.timestamp < 90 && book.timestamp <= now+5;
     const hour = book?.markets.find(m => tradable(book,m,now)) ?? book?.markets[0];
     const open = !!(book && hour && tradable(book,hour,now));
-    const key = [current,open,hour?.id].join('-');
+    const poly = liveMarket(board?.listings,'1h',now);
+    const daily = liveMarket(board?.listings,'1d',now);
+    const key = [current,open,hour?.id,poly?.end,daily?.end,
+      poly && freshAsks(poly,now),daily && freshAsks(daily,now)].join('-');
     if (this.last === board && this.key === key) return false;
     this.key = key;
     this.last = board;
+    venueScreen(this.poly,false,poly,now);
+    venueScreen(this.hyper,true,daily,now);
     this.center.paint((c,w,h) => drawHistory(c,w,h,board));
     this.left.paint((c,w,h) => {
       backdrop(c,w,h,'#392451');
@@ -121,23 +148,22 @@ export class Tickers {
     });
     this.right.paint((c,w,h) => {
       backdrop(c,w,h,'#173045');
-      label(c,'UP / DOWN',32,54,56,ivory);
-      label(c,'1H',w-33,54,56,gold,'right');
-      label(c,'cbBTC  ·  USDG',32,114,36,muted);
-      for (const [i,side] of ['UP','DOWN'].entries()) {
-        const color=i?red:green;
-        const x=w*(i ? .74 : .26);
-        c.fillStyle=color+'1f'; c.fillRect(x-w*.215,153,w*.43,134);
-        c.fillStyle=color; c.beginPath();
-        const sign=i?-1:1;
-        c.moveTo(x,193-sign*19); c.lineTo(x+24,193+sign*13); c.lineTo(x-24,193+sign*13); c.fill();
-        label(c,side,x,251,43,color,'center');
-      }
-      if (hour) {
-        label(c,usd(hour.up)+'  /  '+usd(hour.down)+' USDG',w/2,329,34,ivory,'center',w-45);
-        label(c,'#'+hour.id+'  ·  '+(open?'Closes '+clock(hour.close)+' UTC':'Entries closed'),w/2,378,32,gold,'center',w-40);
-      } else {
-        label(c,book?'No active markets':'Feed unavailable',w/2,341,42,muted,'center');
+      label(c,'BTC MARKETS',28,49,49,ivory);
+      label(c,'ASKS',w-30,49,30,gold,'right');
+      label(c,'KAI  /  UP OR DOWN',28,113,37,gold);
+      label(c,'1H',w-28,113,35,gold,'right');
+      label(c,hour ? (open?'Open until ':'Closed · ')+clock(hour.close)+' UTC' :
+        book?'No active market':'Feed unavailable',28,158,32,muted);
+      for (const [i,market] of [poly,daily].entries()) {
+        const y = 220+i*104;
+        c.fillStyle='#ffffff27';
+        c.fillRect(29,y-34,w-58,2);
+        label(c,i?'Hyperliquid':'Polymarket',28,y,37,i?green:'#a7cbff');
+        label(c,i?'1D':'1H',w-28,y,34,ivory,'right');
+        if (market && freshAsks(market,now)) {
+          label(c,(i?'YES  ':'UP  ')+cents(market.asks[0]),28,y+46,33,green);
+          label(c,(i?'NO  ':'DOWN  ')+cents(market.asks[1]),w-28,y+46,33,red,'right');
+        } else label(c,'Quotes unavailable',28,y+46,33,muted);
       }
     });
     return true;

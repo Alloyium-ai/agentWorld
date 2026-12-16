@@ -1,7 +1,7 @@
 import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene } from 'three';
 import { lounge } from '../../core/lounge.ts';
 import type { State } from '../../core/types.ts';
-import type { Board } from '../../pmfun/markets.ts';
+import type { Screens } from '../../markets/contracts.ts';
 import { Avatar } from './actors.ts';
 import { casinoArt } from './bar.ts';
 import { release } from './geometry.ts';
@@ -29,7 +29,7 @@ export class Interior {
       new RasterView(view.domElement, floor, floor.material.map!.image as HTMLCanvasElement, meshes, panels);
   }
 
-  render(state: State, id: string, yaw: number, pitch: number, dt: number, time: number, board?: Board) {
+  render(state: State, id: string, yaw: number, pitch: number, dt: number, time: number, board?: Screens) {
     const { camera, avatars, view } = this;
     if (this.art.tickers.update(board)) view.invalidate();
     const { width, height } = view.domElement;

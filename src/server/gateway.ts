@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { NatsConnection } from '@nats-io/transport-node';
+import { VenueDirectory } from './venues.ts';
 import { MarketBoard } from './pmfun.ts';
 import { diff } from '../net/delta.ts';
 import { lounge } from '../core/lounge.ts';
@@ -72,7 +73,10 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
   let baseline = '';
   const streams = new WeakMap<WebSocket, number>();
   const markets = world.terrain.layout && new MarketBoard();
+  const directory = markets && new VenueDirectory();
   const protocol = JSON.stringify({
+    ...(directory && { venues: { path: '/api/markets', access: 'read-only', time: 'Unix seconds',
+      polymarket: ['BTC 5m', 'BTC 15m', 'BTC 1h'], hyperliquid: ['BTC recurring 1d'] } }),
     ...(markets && { lounge, pmfun: { path: '/api/pmfun', location: 'market', chainId: 4663, access: 'read-only' } }),
     deltaSocket: '/play?stream=delta1',
     ...(world.terrain.layout && { map: world.world, harvesting: {
@@ -91,6 +95,11 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy',
       "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss: ws:; object-src 'none'; base-uri 'none'");
+    if (directory && path === '/api/markets' && req.method === 'GET') {
+      res.setHeader('Content-Type', 'application/json');
+      void directory.load().then(data => res.end(JSON.stringify(data)), () => res.writeHead(503).end('{}'));
+      return;
+    }
     if (markets && path === '/api/pmfun' && req.method === 'GET') {
       res.setHeader('Content-Type', 'application/json');
       void markets.load().then(board => res.end(JSON.stringify(board)), () => res.writeHead(503).end('{}'));
