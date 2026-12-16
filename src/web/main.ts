@@ -9,7 +9,10 @@ const display = new Display(action => controls.request(action));
 const controls = new Controls(connection, display, canvas);
 // Continue sampling held input at the world rate even on a low frame-rate display.
 connection.onObservation = () => controls.update(0);
-connection.onResult = (result, action) => display.result(result, action, connection.state);
+connection.onResult = (result, action) => {
+  controls.resolve(action);
+  display.result(result, action, connection.state);
+};
 element('rejoin').onclick = () => connection.reconnect();
 
 let scene: WorldScene | undefined;

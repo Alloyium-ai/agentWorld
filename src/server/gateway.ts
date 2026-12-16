@@ -56,7 +56,7 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
     version: world.version, profile: world.profile, descriptor: '/api/world',
     inputSchema: '/api/input.schema.json', webSocket: '/play', capacity, leaseTicks: lease, rules,
     objective: 'Take one water, food and medkit, then deliver at the shelter. Consume items to heal.',
-    coordinates: 'Integer mm. North is -Z. Move once per tick with integer axes in [-100,100].',
+    coordinates: 'Integer mm. North is -Z, up is +Y. Move, jump or roll with integer axes in [-100,100].',
     documentation: 'https://github.com/Alloyium-ai/agentWorld/blob/main/protocol/v1/README.md'
   });
   const server = createServer((req, res) => {

@@ -27,7 +27,7 @@ export function canonicalState(state: State): string {
 }
 
 // Increment the version on semantic changes, even if map and tuning are unchanged.
-export const rulesDigest = digest(['agentWorld/survival/1', rules, terrain, genesis()]);
+export const rulesDigest = digest(['agentWorld/survival/2', rules, terrain, genesis()]);
 
 /** Offline replay of already admitted inputs. No transport or wall clock required. */
 export class Replay {

@@ -28,12 +28,19 @@ The default command starts three local ordering nodes, four simulation processes
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
-| Move | W A S D | Thumb stick |
+| Walk | W A S D | Thumb stick |
+| Run | Hold Shift while moving | Tap the pace button to select Run |
+| Sprint | Hold Q while moving | Select Sprint |
+| Jump | Space | Jump |
+| Extreme jump | Shift + Space | Extreme |
+| Dodge roll | R with a direction, or just R to roll backward | Roll with the stick, or release it to roll backward |
 | Look | Drag or arrow keys | Drag the view |
 | Collect a nearby supply or deliver at camp | E | Tap the prompt |
 | Consume water, food or a medkit | 1, 2 or 3 | Tap the slot |
 | Open the map | M | Tap the minimap |
 | Field guide and roster | Esc or click the player count | Tap the menu or count |
+
+Steer in the air to land on a rock or clear a truck with an extreme jump. A roll commits you to one direction for 0.6 seconds and can cover 5.4 metres. Sprinting, jumping and rolling spend stamina. Walk or run on the ground to recover. See the [movement rules](docs/simulation.md#movement-and-energy) for costs and timing.
 
 Start with the blue water crate near the road. Look for food by the market and a medkit past the red truck. Follow the shelter marker back with one of each. Every delivery counts as a run. Supplies restock after 150 ticks. At zero health you respawn with an empty pack and keep your completed runs for the session.
 

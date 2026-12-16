@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "agentWorld 1.0 signed intent body",
+  "title": "agentWorld 1.1 signed intent body",
   "type": "object",
   "additionalProperties": false,
   "required": ["manifest", "tick", "input"],
@@ -37,6 +37,7 @@
   "$defs": {
     "tick": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
     "axis": { "type": "integer", "minimum": -100, "maximum": 100 },
+    "pace": { "enum": ["walk", "run", "sprint"] },
     "action": {
       "type": "object",
       "required": ["type"],
@@ -45,6 +46,26 @@
         {
           "properties": {
             "type": { "const": "move" },
+            "pace": { "$ref": "#/$defs/pace" },
+            "dx": { "$ref": "#/$defs/axis" },
+            "dz": { "$ref": "#/$defs/axis" }
+          },
+          "required": ["dx", "dz"]
+        },
+        {
+          "properties": {
+            "type": { "const": "jump" },
+            "power": { "enum": ["normal", "extreme"] },
+            "pace": { "$ref": "#/$defs/pace" },
+            "dx": { "$ref": "#/$defs/axis" },
+            "dz": { "$ref": "#/$defs/axis" }
+          },
+          "required": ["power", "dx", "dz"]
+        },
+        {
+          "not": { "properties": { "dx": { "const": 0 }, "dz": { "const": 0 } } },
+          "properties": {
+            "type": { "const": "roll" },
             "dx": { "$ref": "#/$defs/axis" },
             "dz": { "$ref": "#/$defs/axis" }
           },

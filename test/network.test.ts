@@ -40,6 +40,7 @@ test('the gateway and client independently require three distinct signatures on 
 test('world verification fails closed for duplicate keys, changed pins and downgrades', async () => {
   await assert.rejects(FrameVerifier.open(descriptor + ' ', manifest), /fingerprint/);
   await assert.rejects(FrameVerifier.open(JSON.stringify({ ...world, profile: 'hosted' })));
+  await assert.rejects(FrameVerifier.open(JSON.stringify({ ...world, version: '1.0' })), /Unsupported world/);
   await assert.rejects(FrameVerifier.open(JSON.stringify({ ...world, validators: Array(4).fill(world.validators[0]) })));
 });
 
@@ -84,4 +85,24 @@ test('an earlier join cannot bring a departed player back', async () => {
   ref.apply([join]);
   ref.apply([await player.sign({ manifest, tick: 1, input: { type: 'leave', id } })]);
   assert.equal(ref.apply([join]).state.players.length, 0);
+});
+
+test('signed movement allows old walking commands and rejects forged physics and invalid maneuvers', async () => {
+  const player = await Identity.create();
+  const check = async (action: unknown) => {
+    const input = { type: 'act', id: player.id, seq: 1, observedTick: 1, action } as Intent;
+    return readIntent(await player.sign({ manifest, tick: 1, input }), manifest);
+  };
+  const move = { type: 'move', dx: 0, dz: -100 };
+  const jump = { type: 'jump', dx: 0, dz: 0, power: 'normal' };
+  const roll = { type: 'roll', dx: -100, dz: 0 };
+  for (const action of [move, { ...move, pace: 'run' }, { ...move, pace: 'sprint' },
+    jump, { ...jump, power: 'extreme', dx: 50, pace: 'run' }, roll]) {
+    assert(await check(action), JSON.stringify(action));
+  }
+  for (const action of [{ ...move, pace: 'turbo' }, { ...move, dx: 101 }, { ...move, y: 800 },
+    { ...jump, power: 'flight' }, { ...jump, vy: 12 }, { ...jump, dz: .25 },
+    { ...roll, dx: 0 }, { ...roll, pace: 'run' }, { ...roll, stamina: 100 }]) {
+    assert.equal(await check(action), null, JSON.stringify(action));
+  }
 });

@@ -150,16 +150,16 @@ test('all supply and shelter centres are clear and the supported spawn pads are 
 test('canonical keys, pinned genesis and exact divergence detection', () => {
   const initial = genesis();
   assert.equal(canonicalState(initial), canonicalState({ loot: initial.loot, players: [], tick: 0 }));
-  assert.equal(rulesDigest, 'c1d8a868c19a0e0e229b4fd752ab9d055217f1cf437af9eb21e2de5cea1d3600');
+  assert.equal(rulesDigest, '6072451396de7e9fc0cca9fad14f087cc33e3bd5dc032a0ae38eb1ccf50c45e0');
   const first = new Replay();
-  assert.equal(first.hash, '017175aeadcf7c6e35848fdf6fe40e0e7948f6e3d1613ddea92e37bb601159b5');
+  assert.equal(first.hash, '16f7865d6274d25be4215d3ece627c6d17201ba55ceeb2e74562328529b345b5');
   const second = new Replay();
   const joined = first.advance([join('p')]);
-  assert.equal(first.hash, '050082f1e4fcdcaff94f66078c2ccdf85e182ef232a5ea86de5444dac5768b66');
+  assert.equal(first.hash, 'fee3e0c69d8a214b5481b041a5ba2c15f7d2b8f5fb1b6d879ca09c64c9570314');
   joined.state.players[0].health = 0; // Never allow a caller to mutate replay history.
   second.advance([join('p')], first.hash);
   first.advance([act(1, water)]);
-  assert.equal(first.hash, 'e85715a78716e91d65f8d23ea9374491479a58c98321055b4857635eccd78629');
+  assert.equal(first.hash, '3f80bd6a801e9b96fb1b30c78db43eddaebd0d33957e53a79a340d176b04b480');
   assert.throws(() => second.advance([act(1, north)], first.hash), /diverged at tick 2/);
   second.advance([act(1, water)], first.hash);
 });
@@ -172,8 +172,17 @@ function replayBatch(tick: number): Input[] {
     const direction = Math.floor(phase / 25);
     const dx = [0, 100, 0, -100][direction];
     const dz = [-100, 0, 100, 0][direction];
-    const action: Action = phase === 2 ? water : phase === 9 ? { type: 'use', item: 'water' }
-      : phase === 90 ? { type: 'deliver' } : { type: 'move', dx, dz };
+    let action: Action;
+    switch (phase) {
+      case 2: action = water; break;
+      case 9: action = { type: 'use', item: 'water' }; break;
+      case 14: action = { type: 'jump', power: 'normal', dx, dz }; break;
+      case 27: action = { type: 'roll', dx, dz }; break;
+      case 45: action = { type: 'jump', power: 'extreme', dx, dz }; break;
+      case 90: action = { type: 'deliver' }; break;
+      default:
+        action = { type: 'move', dx, dz, pace: phase < 30 ? 'walk' : phase < 80 ? 'run' : 'sprint' };
+    }
     return act(tick - 1, action, id);
   });
 }
@@ -193,5 +202,5 @@ test('SIM-1 · 10,000 ordered ticks, eight players and a digest comparison at ea
   }
   times.sort((a, b) => a - b);
   t.diagnostic(`Core p50 ${times[4999].toFixed(4)} ms, p95 ${times[9499].toFixed(4)} ms, p99 ${times[9899].toFixed(4)} ms`);
-  assert.equal(second.hash, '2b40eff63d6565c79f01b0615ef3d51692366608357daa9aa99e51347701f39c');
+  assert.equal(second.hash, '132c058fe3fd219501f20e3ad26e52d72588dea4d2220d9424d4a939714164fd');
 });

@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PlayerClient } from '../src/net/player.ts';
+import type { Action } from '../src/core/types.ts';
 import { Scavenger } from '../src/bots/policy.ts';
 
 async function until(condition: () => boolean | Promise<boolean>, label: string, seconds = 20) {
@@ -72,6 +73,39 @@ test('real cluster, concurrent players, loss of broker and referees', { timeout:
     const [code] = await closed;
     assert([1006, 1008, 1009].includes(code));
   }
+  players.forEach(client => client.reconnect());
+  await until(() => players.every(p => p.state?.players.length === 2), 'both players');
+
+  // Each client sees the other's signed movement, including autonomous ticks
+  // between takeoff and landing or during a committed dodge.
+  const route: Action[] = [
+    { type: 'move', dx: 0, dz: -100, pace: 'run' },
+    { type: 'move', dx: 0, dz: -100, pace: 'sprint' },
+    { type: 'jump', dx: 0, dz: 0, power: 'normal' },
+    { type: 'jump', dx: 0, dz: 0, power: 'extreme' },
+    { type: 'roll', dx: 0, dz: 100 }
+  ];
+  for (const client of players) {
+    const peer = players.find(p => p !== client)!;
+    const observed = new Set<string>();
+    peer.onObservation = ({ state }) => {
+      const p = state.players.find(p => p.id === client.selfId)!;
+      if (p.dz < 0) observed.add(p.pace);
+      if (!p.grounded && p.jump && p.y > 0) observed.add(p.jump);
+      if (p.rollTicks > 0 && p.dz > 0) observed.add('roll');
+    };
+    for (const action of route) {
+      let status = '';
+      client.onResult = result => { status = result.status; };
+      await until(() => client.send(action), 'ready to act');
+      await until(() => !!status, 'maneuver result');
+      assert.equal(status, 'applied');
+      await until(() => client.state!.players.every(p => p.grounded && !p.rollTicks), 'landing or recovery');
+    }
+    await until(() => observed.size === route.length, 'peer saw both paces, jumps and roll');
+    peer.onObservation = () => {};
+  }
+  t.diagnostic('Both clients saw running, sprinting, both jumps and a roll from the other role');
   const latencies: number[] = [];
   for (const client of players) {
     let policy: Scavenger;
@@ -81,9 +115,7 @@ test('real cluster, concurrent players, loss of broker and referees', { timeout:
       if (action) client.send(action);
     };
     client.onResult = () => latencies.push(client.latency);
-    client.reconnect();
   }
-  await until(() => players.every(p => p.state?.players.length === 2), 'both players');
   await until(() => players.every(p => p.state?.players.every(other => other.runs > 0)), 'two deliveries', 35);
   latencies.sort((a, b) => a - b);
   t.diagnostic('Two deliveries, ' + latencies.length + ' results, p95 ' +

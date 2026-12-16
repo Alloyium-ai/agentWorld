@@ -40,6 +40,8 @@ export class WorldScene {
   private samples = 0;
   private cost = 0;
   private pixelBudget = 2_000_000;
+  private cameraY = 0;
+  private following?: Avatar;
 
   constructor(canvas: HTMLCanvasElement, terrain: Terrain) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -91,12 +93,11 @@ export class WorldScene {
     for (const player of state.players) {
       let actor = this.avatars.get(player.id);
       if (!actor) {
-        actor = new Avatar(player);
-        actor.add(contactShadow());
+        actor = new Avatar(player, contactShadow());
         this.avatars.set(player.id, actor);
         this.stage.add(actor);
       }
-      actor.update(player, dt, this.time);
+      actor.update(player, state.tick, dt, this.time);
     }
     for (const loot of state.loot) {
       let mesh = this.supplies.get(loot.id);
@@ -110,7 +111,7 @@ export class WorldScene {
       mesh.visible = loot.availableAt <= state.tick;
     }
     const self = this.avatars.get(selfId);
-    if (self) this.frame(self, yaw, pitch);
+    if (self) this.frame(self, yaw, pitch, dt);
     this.sky.position.copy(this.camera.position);
     this.renderer.render(this.stage, this.camera);
   }
@@ -120,7 +121,8 @@ export class WorldScene {
     const actor = 'id' in point && typeof point.id === 'string' ? this.avatars.get(point.id) : undefined;
     const x = actor?.position.x ?? point.x / 1000;
     const z = actor?.position.z ?? point.z / 1000;
-    this.v.set(x, height, z).project(this.camera);
+    const elevation = actor ? actor.position.y + actor.tagOffset : 0;
+    this.v.set(x, elevation + height, z).project(this.camera);
     return {
       x: (.5 + .5 * this.v.x) * this.width, y: (.5 - .5 * this.v.y) * this.height,
       visible: this.v.z >= -1 && this.v.z < 1 && Math.abs(this.v.x) <= 1 && Math.abs(this.v.y) <= 1
@@ -133,11 +135,19 @@ export class WorldScene {
     this.renderer.dispose();
   }
 
-  private frame(player: Avatar, yaw: number, pitch: number) {
+  private frame(player: Avatar, yaw: number, pitch: number, dt: number) {
     const distance = 6.31;
     pitch = Math.max(.055, Math.min(1.391, pitch - .138));
-    this.arm.origin.copy(player.position);
-    this.arm.origin.y += 1.021;
+    // Follow the simulation root vertically, never the character's head or
+    // tumbling body. Limit lag on descent to keep the landing in frame.
+    const y = player.position.y;
+    if (this.following !== player) {
+      this.cameraY = y;
+      this.following = player;
+    }
+    const offset = (this.cameraY - y) * Math.exp(-9 * dt);
+    this.cameraY = y + Math.max(-.85, Math.min(.49, offset));
+    this.arm.origin.set(player.position.x, this.cameraY + 1.021, player.position.z);
     this.arm.direction.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     this.arm.at(distance, this.camera.position);
     this.camera.rotation.set(-pitch + .118, -yaw, 0, 'YXZ');

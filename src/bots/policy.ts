@@ -1,8 +1,8 @@
+import { motion } from '../core/motion.ts';
 import type { Action, Loot, Player, Point, State, Supply, Terrain } from '../core/types.ts';
 
 const supplies: Supply[] = ['medkit', 'food', 'water'];
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
-const stride = 550;
 const cell = 1_000;
 
 // Allow room for the player's radius and the axis-by-axis movement of one step.
@@ -95,6 +95,7 @@ export class Scavenger {
   private readonly trails: TrailMap;
   private trip: Trip | undefined;
   private deaths = 0;
+  private sprinting = false;
 
   constructor(terrain: Terrain) {
     this.terrain = terrain;
@@ -120,7 +121,7 @@ export class Scavenger {
 
   decide(state: State, selfId: string): Action | null {
     const player = state.players.find(p => p.id === selfId);
-    if (!player) return null;
+    if (!player || player.rollTicks > 1) return null;
     if (player.health <= 35) {
       const item = supplies.find(item => player.pack[item] > 0);
       if (item) {
@@ -149,9 +150,14 @@ export class Scavenger {
     const visible = path.findIndex(point => this.trails.clear(player, point));
     if (visible >= 0) path.length = visible + 1;
     const point = path.at(-1) ?? goal;
-    const scale = 100 / Math.max(stride, distance(player, point));
+    const remaining = distance(player, point);
+    // Burst across open stretches. Keep enough stamina to dodge and slow down at turns.
+    this.sprinting = remaining >= 4 * cell && player.stamina >= (this.sprinting
+      ? motion.stamina.roll + motion.stamina.sprint : 80);
+    const pace = this.sprinting ? 'sprint' : remaining >= cell ? 'run' : 'walk';
+    const scale = 100 / Math.max(motion.paces[pace], remaining);
     return {
-      type: 'move',
+      type: 'move', pace,
       dx: Math.round((point.x - player.x) * scale),
       dz: Math.round((point.z - player.z) * scale)
     };

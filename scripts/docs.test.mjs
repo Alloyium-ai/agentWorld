@@ -34,3 +34,17 @@ test('introductory JSON messages conform to the wire schema', () => {
     }
   }
 });
+
+test('every documented action example is a valid signed body payload', () => {
+  const schema = JSON.parse(readFileSync('protocol/v1/input.schema.json', 'utf8'));
+  const check = new Ajv({ strict: true }).compile(schema);
+  const docs = readFileSync('protocol/v1/README.md', 'utf8');
+  const body = JSON.parse(docs.match(/^```json\n([\s\S]+?)\n```/m)[1]);
+  const types = new Set();
+  for (const [, example] of docs.matchAll(/\| `(\{"type":.*?\})` \|/g)) {
+    body.input.action = JSON.parse(example);
+    types.add(body.input.action.type);
+    assert(check(body), JSON.stringify(check.errors));
+  }
+  assert.deepEqual(types, new Set(schema.$defs.action.oneOf.map(branch => branch.properties.type.const)));
+});

@@ -33,7 +33,7 @@ class Locator {
 
   constructor() {
     // Read layout only on resize. Position labels with transforms between resizes.
-    const nodes = Array.from(document.querySelectorAll('.left, .right, #health'));
+    const nodes = Array.from(document.querySelectorAll('.left, .right, #vitals'));
     const observer = new ResizeObserver(() => {
       this.panels = nodes.map(node => node.getBoundingClientRect());
     });
@@ -109,7 +109,11 @@ const failures: Record<string, string> = {
   pack_full: 'Pack full',
   incomplete_pack: 'Collect all three supplies',
   missing_supply: 'Slot empty',
-  blocked: 'Path blocked'
+  blocked: 'Path blocked',
+  exhausted: 'Not enough stamina',
+  airborne: 'Land first',
+  cooldown: 'Roll recharging',
+  rolling: 'Finish rolling first'
 };
 
 export class Display {
@@ -162,7 +166,10 @@ export class Display {
       element(tab.dataset.panel!).hidden = tab.dataset.panel !== id;
       tab.setAttribute('aria-pressed', String(tab.dataset.panel === id));
     }
-    if (!this.guide.open) this.guide.showModal();
+    if (!this.guide.open) {
+      this.guide.showModal();
+      element('guideTitle').focus({ preventScroll: true });
+    }
     this.guide.scrollTop = 0;
   }
 
@@ -191,7 +198,7 @@ export class Display {
     } else if (action.type === 'take') {
       const item = state?.loot.find(l => l.id === action.target)?.item;
       this.notify('Collected ' + (item ?? 'supplies'));
-    } else {
+    } else if (action.type === 'use') {
       this.notify('Used ' + action.item);
     }
   }
@@ -226,7 +233,31 @@ export class Display {
     }));
   }
 
+  private motion(state: State, me: Player) {
+    if (this.previous?.stamina !== me.stamina) {
+      label('energyValue', String(me.stamina));
+      element('stamina').setAttribute('aria-valuenow', String(me.stamina));
+      element('energyFill').style.width = me.stamina * 100 / rules.stamina.max + '%';
+    }
+    const cooldown = Math.max(0, me.rollReadyAt - state.tick - 1);
+    const remaining = (cooldown / rules.hz).toFixed(1) + 's';
+    const description = me.rollTicks > 1 ? 'Rolling' :
+      !me.grounded ? (me.jump === 'extreme' ? 'Extreme jump' : 'Airborne') :
+      me.pace !== 'walk' ? me.pace : '';
+    const timer = me.rollTicks > 1 ? remaining : 'Roll in ' + remaining;
+    const status = [description, cooldown ? timer : ''].filter(Boolean).join(' · ');
+    label('movement', status);
+    element('movement').hidden = !status;
+    label('rollLabel', cooldown ? remaining : 'Roll');
+    for (const id of ['jump', 'extreme', 'roll'] as const) {
+      const cost = rules.stamina[id === 'jump' ? 'normal' : id];
+      const ready = me.grounded && me.rollTicks <= 1 && me.stamina >= cost && (id !== 'roll' || !cooldown);
+      element(id).classList.toggle('recharging', !ready);
+    }
+  }
+
   private refresh(state: State, me: Player, route: Route) {
+    this.motion(state, me);
     const prev = this.previous?.id === me.id ? this.previous : undefined;
     if (prev && me.deaths > prev.deaths) this.notify('Respawned · pack lost');
     else if (prev && me.health <= 20 && prev.health > 20) this.notify('Low health · use a supply');

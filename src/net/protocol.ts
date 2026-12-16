@@ -1,7 +1,7 @@
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
 
 export interface Descriptor {
-  version: '1.0';
+  version: '1.1';
   profile: 'lockstep';
   world: string;
   epoch: string;
@@ -63,7 +63,7 @@ export class FrameVerifier {
     const manifest = await fingerprint(text);
     if (pin !== undefined && manifest !== pin) throw Error('World fingerprint changed');
     const d: Descriptor = JSON.parse(text);
-    if (d.profile !== 'lockstep' || d.version !== '1.0' || d.tickHz !== 10 ||
+    if (d.profile !== 'lockstep' || d.version !== '1.1' || d.tickHz !== 10 ||
         d.terrain.radius !== 50_000 || d.terrain.obstacles.length > 512 ||
         d.validators.length !== 4 || new Set(d.validators).size !== 4) {
       throw Error('Unsupported world');

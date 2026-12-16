@@ -41,7 +41,7 @@ def load_world(origin, pin):
     if pin is not None and pin != manifest:
         raise ValueError("Descriptor pin mismatch")
     descriptor = json.loads(raw)
-    if (descriptor["version"] != "1.0" or descriptor["profile"] != "lockstep"
+    if (descriptor["version"] != "1.1" or descriptor["profile"] != "lockstep"
             or descriptor["tickHz"] != 10 or descriptor["terrain"]["radius"] != 50000
             or len(descriptor["terrain"]["obstacles"]) > 512):
         raise ValueError("Unsupported world or trust profile")
@@ -183,6 +183,21 @@ class Scout:
                 "dz": round((target[1] - here[1]) * scale)}
 
 
+def offered(action, hints):
+    """Directions in discovery are examples. Match the requested capability."""
+    kind = action["type"]
+    for hint in hints:
+        if hint["type"] != kind:
+            continue
+        if kind == "move" and action.get("pace", "walk") == hint.get("pace", "walk"):
+            return True
+        if kind == "jump" and action["power"] == hint["power"]:
+            return True
+        if kind == "roll" or action == hint:
+            return True
+    return False
+
+
 def play(socket, session, policy, args):
     join_tick, pending = None, None
     probe_tick = None
@@ -235,7 +250,7 @@ def play(socket, session, policy, args):
             pending = {"type": "move", "dx": 0, "dz": 0}
         else:
             pending = policy.decide(state, me)
-        if pending and not any(a == pending or a["type"] == pending["type"] == "move" for a in hints):
+        if pending and not offered(pending, hints):
             pending = None
         if pending:
             seq += 1

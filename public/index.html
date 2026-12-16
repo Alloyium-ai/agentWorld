@@ -36,6 +36,18 @@
         <path d="M1 5h3V2h6v3h4V2h6v3h3v8h-3v3h-3v3h-3v3h-4v-3H7v-3H4v-3H1Z" fill="currentColor"/>
         <path d="M4 7h3v3H4Z" fill="#ffc6a8"/>
       </symbol>
+      <symbol id="energy" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M13 0 2 14h8l-1 10L22 9h-9l4-9Z"/>
+      </symbol>
+      <symbol id="up" viewBox="0 0 24 24">
+        <path d="m4 15 8-8 8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="doubleUp" viewBox="0 0 24 24">
+        <path d="m4 11 8-8 8 8M4 20l8-8 8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="turn" viewBox="0 0 24 24">
+        <path d="M4 10a8 8 0 1 1 2 8M3 4v7h7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
       <symbol id="robot" viewBox="0 0 24 24">
         <path d="M4 6h7V4H9V1h6v3h-2v2h7v3h3v8h-3v3H4v-3H1V9h3Zm3 5v4h3v-4Zm7 0v4h3v-4Z" fill="currentColor" fill-rule="evenodd"/>
       </symbol>
@@ -119,20 +131,49 @@
         <span class="north">N</span><kbd>M</kbd>
       </button>
     </aside>
-    <div id="health" class="pane" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100">
-      <svg aria-hidden="true"><use href="#heart"/></svg>
-      <div>
-        <div class="hpText"><span>Health</span><strong id="hp">100</strong></div>
+    <section id="vitals" class="pane" aria-label="Vitals">
+      <div id="movement" class="pane" hidden></div>
+      <div id="health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100">
+        <svg aria-hidden="true"><use href="#heart"/></svg>
+        <span>Health</span>
         <div class="bar"><div id="fill"></div></div>
+        <strong id="hp">100</strong>
       </div>
-    </div>
+      <div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100">
+        <svg aria-hidden="true"><use href="#energy"/></svg>
+        <span>Stamina</span>
+        <div class="bar"><div id="energyFill"></div></div>
+        <strong id="energyValue">100</strong>
+      </div>
+    </section>
     <div id="inventory" role="group" aria-label="Backpack"></div>
     <div id="keys" aria-hidden="true">
       <span><kbd>WASD</kbd> Move</span>
-      <span><svg><use href="#mouse"/></svg> Look</span>
+      <span><kbd>Shift</kbd> Run</span>
+      <span><kbd>Q</kbd> Sprint</span>
+      <span><kbd>Space</kbd> Jump</span>
+      <span><kbd>R</kbd> Roll</span>
       <span><kbd>E</kbd> Interact</span>
+      <span class="combo"><kbd>Shift + Space</kbd> Extreme jump</span>
+      <span class="look"><svg><use href="#mouse"/></svg> Look</span>
     </div>
     <div class="joystick" id="stick" aria-hidden="true"><div></div></div>
+    <button id="pace" class="pane" aria-label="Cycle movement speed">
+      <svg aria-hidden="true"><use href="#doubleUp"/></svg>
+      <span id="paceLabel">walk</span>
+    </button>
+    <div id="maneuvers">
+      <button id="roll" class="pane" aria-label="Roll">
+        <svg aria-hidden="true"><use href="#turn"/></svg>
+        <span id="rollLabel">Roll</span>
+      </button>
+      <button id="extreme" class="pane" aria-label="Extreme jump">
+        <svg aria-hidden="true"><use href="#doubleUp"/></svg>Extreme
+      </button>
+      <button id="jump" class="pane" aria-label="Jump">
+        <svg aria-hidden="true"><use href="#up"/></svg>Jump
+      </button>
+    </div>
     <button id="interact" hidden><kbd>E</kbd><span></span></button>
     <div id="notice" role="status"></div>
   </div>
@@ -146,7 +187,7 @@
   <dialog id="guide" aria-labelledby="guideTitle">
     <header>
       <svg aria-hidden="true"><use href="#emblem"/></svg>
-      <div><h2 id="guideTitle">Pinefall Valley</h2><div id="identity"></div></div>
+      <div><h2 id="guideTitle" tabindex="-1">Pinefall Valley</h2><div id="identity"></div></div>
       <button id="resume" aria-label="Return to game" title="Return to game (Esc)"><svg aria-hidden="true"><use href="#close"/></svg></button>
     </header>
     <nav aria-label="Field guide">
@@ -157,12 +198,17 @@
     <section id="controls">
       <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
       <dl>
-        <dt>Move</dt><dd>WASD or touch stick</dd>
+        <dt>Walk</dt><dd>WASD or touch stick</dd>
+        <dt>Run / sprint</dt><dd>Hold Shift / Q or tap pace</dd>
+        <dt>Jump</dt><dd>Space or Jump</dd>
+        <dt>Extreme jump</dt><dd>Shift + Space or Extreme</dd>
+        <dt>Roll</dt><dd>R or Roll</dd>
         <dt>Look around</dt><dd>Drag or arrow keys</dd>
         <dt>Collect or deliver</dt><dd>E or tap the prompt</dd>
         <dt>Use an item</dt><dd>1 · 2 · 3 or tap a slot</dd>
         <dt>Map</dt><dd>M or tap the minimap</dd>
       </dl>
+      <p>Use movement controls to steer a jump or pick a roll direction. Roll from a standstill to dodge backward. Sprint, jumps and rolls cost stamina. Walk or run on the ground to recover.</p>
       <p>You lose one health every two seconds. At zero, you return to camp and lose your pack. <b>The world keeps running while this guide is open.</b></p>
     </section>
     <section id="valley" hidden>

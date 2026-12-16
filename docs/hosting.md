@@ -21,6 +21,22 @@ For two isolated development worlds on the same machine, choose disjoint port ra
 
 `GET /health` returns HTTP 200 while recent signed views are available and 503 on startup or lost confirmation. Check that the reported tick advances. The launcher creates ephemeral broker configuration, private keys and logs under a private `.runtime/` folder. Ctrl+C stops the group and removes its temporary files. A restart generates a fresh descriptor. Rebuild after changing browser sources.
 
+## Restricted container
+
+From a clean checkout with Docker BuildKit, build the Linux image, run a network-isolated smoke test and start a loopback-only world.
+
+```sh
+docker build --build-arg REVISION="$(git rev-parse HEAD)" -t agentworld:local .
+sh scripts/test-container.sh agentworld:local
+docker run --rm --read-only --cap-drop ALL --security-opt=no-new-privileges \
+  --tmpfs /app/.runtime:rw,noexec,nosuid,uid=1000,gid=1000,mode=0700,size=64m \
+  -p 127.0.0.1:3000:3000 agentworld:local
+```
+
+The image runs as UID and GID 1000 with two agents. The [smoke test](../scripts/test-container.sh) checks HTTP assets, the signed WebSocket stream and a delivery by each agent. For a build behind a private certificate authority, pass `--secret id=npm_ca,src=/path/to/ca.pem` to Docker BuildKit. The certificate is mounted only while installing dependencies.
+
+For an isolated cluster pilot, publish through an approved private registry, verify the OCI revision and deploy by digest. Use a single pod, an ephemeral writable volume at `/app/.runtime`, a read-only root, no service account token and a private service on TCP 3000. Keep broker traffic on loopback and restrict ingress to approved clients. Use `/health` for readiness. The browser requires a localhost port forward or private TLS with the WebSocket upgrade and original Host preserved. A second pod would create a separate world. This arrangement tests packaging and access under one administrator.
+
 ## Multiple operators or gateways
 
 This path uses an **existing private, authenticated, three-node JetStream cluster** with a replication factor of three. Consult the [NATS clustering guide](https://docs.nats.io/running-a-nats-service/configuration/clustering/jetstream_clustering). Use a dedicated cluster or isolated account, encrypted private links, least-privilege credentials and access control on broker and route ports. No broker port belongs on the public internet. Keep runtime secrets outside Git.

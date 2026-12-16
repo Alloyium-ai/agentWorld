@@ -1,4 +1,7 @@
-import { Group, Mesh } from 'three';
+import { Box3, Group, MathUtils, Mesh, Vector3 } from 'three';
+import { floorAt, motion } from '../../core/motion.ts';
+import { rules } from '../../core/world.ts';
+import type { contactShadow } from './landscape.ts';
 import type { Player, Supply } from '../../core/types.ts';
 import { Batch } from './geometry.ts';
 
@@ -38,6 +41,13 @@ function torso(robot: boolean) {
   model.box(ink, -.293, 1.555, .245, .022, .578, .02, .14);
   model.box(0xffc946, -.334, 1.84, .245, .038, .054, .038);
   model.box(robot ? ink : 0xad3e1a, 0, 1.42, 0, .655, .165, .532);
+  const jacketMesh = model.mesh();
+  jacketMesh.geometry.translate(0, -.746, 0);
+  return jacketMesh;
+}
+
+function helmet(robot: boolean) {
+  const model = new Batch();
   if (robot) {
     model.box(0xe0efe8, 0, 1.75, 0, .674, .505, .566);
     model.box(ink, 0, 1.741, -.061, .696, .298, .525);
@@ -65,69 +75,198 @@ function torso(robot: boolean) {
       model.box(0x243234, side * .39, 1.681, 0, .029, .148, .149);
     }
   }
-  return model.mesh();
+  const head = model.mesh();
+  head.geometry.translate(0, -1.42, 0);
+  return head;
 }
 
+// Build a two-joint limb. The upper part pivots at the shoulder or hip and the
+// lower part at the elbow or knee, leaving the pack rigidly attached to the chest.
 function limb(leg: boolean, robot: boolean) {
-  const model = new Batch();
+  const upper = new Batch();
+  const lower = new Batch();
   if (leg) {
-    model.box(ink, 0, -.262, 0, .29, .568, .332);
-    model.box(metal, 0, -.373, -.098, .251, .202, .208);
-    model.box(robot ? teal : 0xc7762e, 0, -.463, 0, .296, .05, .335);
-    model.box(0x523e31, 0, -.577, -.028, .306, .231, .403);
-    model.box(0x22272a, 0, -.706, -.037, .32, .081, .41);
+    upper.box(ink, 0, -.18, 0, .29, .395, .332);
+    lower.box(ink, 0, -.092, 0, .29, .232, .332);
+    lower.box(metal, 0, -.013, -.098, .251, .202, .208);
+    lower.box(robot ? teal : 0xc7762e, 0, -.103, 0, .296, .05, .335);
+    lower.box(0x523e31, 0, -.217, -.028, .306, .231, .403);
+    lower.box(0x22272a, 0, -.346, -.037, .32, .081, .41);
   } else {
-    model.box(robot ? 0xd7ece7 : safety, 0, -.194, 0, .258, .475, .356);
-    model.box(robot ? teal : ivory, 0, -.198, 0, .263, .066, .36);
-    model.box(ink, 0, -.421, 0, .243, .128, .318);
-    model.box(metal, 0, -.561, -.019, .228, .214, .284);
+    upper.box(robot ? 0xd7ece7 : safety, 0, -.149, 0, .258, .391, .356);
+    upper.box(robot ? teal : ivory, 0, -.198, 0, .263, .066, .36);
+    lower.box(robot ? 0xd7ece7 : safety, 0, -.042, 0, .247, .154, .337);
+    lower.box(ink, 0, -.101, 0, .243, .128, .318);
+    lower.box(metal, 0, -.241, -.019, .228, .214, .284);
   }
-  return model.mesh();
+  const root = upper.mesh();
+  const joint = lower.mesh();
+  joint.position.y = leg ? -.36 : -.32;
+  root.add(joint);
+  return { root, joint };
+}
+
+type Pose = {
+  stride: number;
+  phase: number;
+  pace: number;
+  air: number;
+  ascent: number;
+  tuck: number;
+  landing: number;
+};
+
+class ArmAndLeg {
+  private readonly side: number;
+  private readonly leg: ReturnType<typeof limb>;
+  private readonly arm: ReturnType<typeof limb>;
+
+  constructor(side: number, robot: boolean, hips: Group, chest: Mesh) {
+    this.side = side;
+    this.leg = limb(true, robot);
+    this.arm = limb(false, robot);
+    this.leg.root.position.x = side * .172;
+    this.arm.root.position.set(side * .46, .593, 0);
+    hips.add(this.leg.root);
+    chest.add(this.arm.root);
+  }
+
+  pose({ stride, phase, pace, air, ascent, tuck, landing }: Pose) {
+    const cycle = this.side * Math.sin(phase);
+    const recovering = Math.max(0, this.side * Math.cos(phase));
+    // Bend the returning knee and counter-swing the arm. In flight one knee
+    // leads while the opposite leg trails, then both compress on landing.
+    const drive = stride * cycle;
+    const jumpKnee = this.side > 0 ? 1.18 + ascent * .32 : -.19 + ascent * .28;
+    const thigh = drive * (.65 + pace * .19) + stride * (.22 + .09 * pace)
+      + air * jumpKnee + .77 * landing;
+    const knee = -stride * (.18 + recovering * (.69 + .3 * pace))
+      - air * (this.side > 0 ? 1.08 : .72) - 1.48 * landing;
+    this.leg.root.rotation.x = MathUtils.lerp(thigh, 1.99, tuck);
+    this.leg.joint.rotation.x = MathUtils.lerp(knee, -2.46, tuck);
+    this.arm.root.rotation.x = MathUtils.lerp(-drive * (.58 + .23 * pace)
+      + air * (.66 + .71 * ascent - .48 * this.side) - .3 * landing, 1.25, tuck);
+    this.arm.root.rotation.z = this.side * (.08 + .53 * air + .12 * landing) * (1 - tuck);
+    this.arm.joint.rotation.x = MathUtils.lerp(.14 + stride * (.31 + pace * .35) + .39 * air, 1.35, tuck);
+  }
+
+  // Lowest point of the posed lower leg in hip coordinates. Keep the boots
+  // above the surface even when the sole tilts through a landing transition.
+  reach() {
+    const pitch = this.leg.root.rotation.x;
+    const foot = pitch + this.leg.joint.rotation.x;
+    const { min, max } = this.leg.joint.geometry.boundingBox!;
+    const sin = Math.sin(foot), cos = Math.cos(foot);
+    return -this.leg.joint.position.y * Math.cos(pitch)
+      - Math.min(min.y * cos, max.y * cos) + Math.max(max.z * sin, min.z * sin);
+  }
 }
 
 export class Avatar extends Group {
-  private readonly body: Mesh;
-  private readonly limbs: Mesh[] = [];
-  private phase = 0;
-  private stride = 0;
+  private readonly tumble = new Group();
+  private readonly hips = new Group();
+  private readonly chest: Mesh;
+  private readonly head: Mesh;
+  private readonly limbs: ArmAndLeg[] = [];
+  private readonly shadow: ReturnType<typeof contactShadow>;
+  private readonly bounds = new Box3();
+  private readonly pose: Pose = { stride: 0, phase: 0, pace: 0, air: 0, ascent: 0, tuck: 0, landing: 0 };
+  private readonly from = new Vector3();
+  private readonly target = new Vector3();
+  private lastTick = -1;
+  private elapsed = 0;
+  private landingAge = 1;
+  private airborne = false;
+  private deaths: number;
+  tagOffset = 0;
 
-  constructor(player: Player) {
+  constructor(player: Player, shadow: ReturnType<typeof contactShadow>) {
     super();
     const robot = player.kind === 'agent';
-    this.position.set(player.x / 1000, 0, player.z / 1000);
-    this.body = torso(robot);
-    this.add(this.body);
-    for (const side of modes) {
-      const leg = limb(true, robot);
-      const arm = limb(false, robot);
-      leg.position.set(side * .172, .746, 0);
-      arm.position.set(side * .46, 1.339, 0);
-      arm.rotation.z = side * .08;
-      this.limbs.push(leg, arm);
-      this.add(leg, arm);
-    }
+    this.position.set(player.x / 1000, player.y / 1000, player.z / 1000);
+    this.deaths = player.deaths;
+    this.shadow = shadow;
+    this.add(this.tumble, shadow);
+    this.tumble.add(this.hips);
+    this.chest = torso(robot);
+    this.hips.add(this.chest);
+    this.head = helmet(robot);
+    this.head.position.y = 1.42 - .746;
+    this.chest.add(this.head);
+    for (const side of modes) this.limbs.push(new ArmAndLeg(side, robot, this.hips, this.chest));
   }
 
-  update(player: Player, dt: number, time: number) {
-    const dx = player.x / 1000 - this.position.x;
-    const dz = player.z / 1000 - this.position.z;
-    const distance = Math.hypot(dx, dz);
-    const blend = distance > 2 ? 1 : 1 - Math.exp(-16 * dt);
-    this.position.x += dx * blend;
-    this.position.z += dz * blend;
-    const moving = player.dx !== 0 || player.dz !== 0;
-    if (moving) {
-      const turn = Math.atan2(-player.dx, -player.dz) - this.rotation.y;
-      this.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
+  update(player: Player, tick: number, dt: number, time: number) {
+    // Interpolate only between observed poses. A delayed snapshot cannot send
+    // a model beyond its last confirmed position or repeat an entire roll.
+    if (tick !== this.lastTick) {
+      this.from.copy(this.position);
+      this.target.set(player.x / 1000, player.y / 1000, player.z / 1000);
+      if (this.deaths !== player.deaths || this.from.distanceTo(this.target) > 4) {
+        this.from.copy(this.target);
+        this.deaths = player.deaths;
+      }
+      this.lastTick = tick;
+      this.elapsed = 0;
     }
-    this.stride += ((moving ? 1 : 0) - this.stride) * blend;
-    this.phase += 12 * dt * this.stride;
-    this.body.position.y = .017 * Math.sin(3 * time) + .066 * this.stride * Math.abs(Math.sin(this.phase));
-    const swing = Math.sin(this.phase) * this.stride;
-    this.limbs[0].rotation.x = swing * .69;
-    this.limbs[1].rotation.x = -.58 * swing + .09;
-    this.limbs[2].rotation.x = -swing * .69;
-    this.limbs[3].rotation.x = .58 * swing + .09;
+    this.elapsed = Math.min(1, this.elapsed + dt * rules.hz);
+    this.position.lerpVectors(this.from, this.target, this.elapsed);
+    const floor = floorAt(this.position.x * 1000, this.position.z * 1000) / 1000;
+    const surface = Number.isFinite(floor) ? floor : 0;
+    this.position.y = Math.max(surface, this.position.y);
+    const altitude = this.position.y - surface;
+    this.shadow.position.y = .019 - altitude;
+    this.shadow.material.opacity = 1 / (1 + altitude * .73);
+    this.shadow.scale.setScalar(1 + .08 * altitude);
+
+    const moving = player.dx !== 0 || player.dz !== 0;
+    const rolling = player.rollTicks > 0;
+    if (rolling) {
+      this.rotation.y = Math.atan2(-player.rollDx, -player.rollDz);
+    } else if (moving) {
+      const turn = Math.atan2(-player.dx, -player.dz) - this.rotation.y;
+      this.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-18 * dt));
+    }
+    const fraction = rolling ? 1 - (player.rollTicks - this.elapsed) / motion.rollDuration : 0;
+    const pose = this.pose;
+    pose.tuck = MathUtils.smoothstep(Math.min(fraction, 1 - fraction), 0, .216);
+    if (this.airborne && player.grounded) this.landingAge = 0;
+    this.airborne = !player.grounded;
+    this.landingAge += dt;
+    pose.landing = Math.sin(Math.PI * Math.min(1, this.landingAge / .27)) * (1 - pose.tuck);
+    pose.air = MathUtils.damp(pose.air, Number(this.airborne), 19, dt);
+    pose.ascent = MathUtils.damp(pose.ascent, MathUtils.clamp(player.vy / 620, -1, 1), 14, dt);
+    const pace = player.pace === 'sprint' ? 2 : player.pace === 'run' ? 1 : 0;
+    pose.pace = MathUtils.damp(pose.pace, pace, 13, dt);
+    pose.stride = MathUtils.damp(pose.stride, Number(moving && !rolling && player.grounded), 17, dt);
+    pose.phase += (10.8 + pose.pace * 3.07) * dt * pose.stride;
+    this.animate(fraction, time);
+  }
+
+  private animate(fraction: number, time: number) {
+    const { stride, phase, pace, air, tuck, landing } = this.pose;
+    const charge = stride * pace;
+    const rise = (.059 + .027 * pace) * stride * Math.abs(Math.sin(phase));
+    this.chest.rotation.set(-.073 * stride - .127 * charge - .21 * air - .38 * landing - .71 * tuck,
+      .112 * stride * Math.sin(phase), .057 * stride * Math.cos(phase));
+    this.head.rotation.x = -.76 * this.chest.rotation.x - 1.12 * tuck;
+    this.chest.position.y = .015 * Math.sin(3 * time) * (1 - stride);
+    for (const limb of this.limbs) limb.pose(this.pose);
+    // Tuck around the centre of mass. Keep the root transform and camera
+    // level so that turning into a roll never rotates the player's view.
+    this.hips.position.set(0, -.345 * tuck, .296 * tuck);
+    this.tumble.position.y = Math.max(.746 + rise - .162 * landing,
+      this.limbs[0].reach(), this.limbs[1].reach());
+    this.tumble.rotation.x = -2 * Math.PI * fraction;
+    this.tagOffset = 0;
+    if (fraction > 0 && fraction < 1) {
+      // Ground the rotating silhouette at its lowest point, regardless of
+      // heading, body type, or any height gained while rolling off a ledge.
+      this.updateWorldMatrix(true, true);
+      this.bounds.setFromObject(this.tumble, true);
+      this.tumble.position.y += this.position.y - this.bounds.min.y;
+      this.tagOffset = this.bounds.max.y - this.bounds.min.y - 2;
+    }
   }
 }
 

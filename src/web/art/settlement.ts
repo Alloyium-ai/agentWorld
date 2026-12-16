@@ -1,3 +1,4 @@
+import { motion } from '../../core/motion.ts';
 import type { Obstacle } from '../../core/types.ts';
 import { Batch, type Random } from './geometry.ts';
 
@@ -101,7 +102,13 @@ function truck(m: Batch, obstacle: Obstacle) {
   for (let i = 0; i < 3; i++) m.box(silver, 0, .946 + i * .138, 2.51, 1.144, .061, .071);
   m.box(silver, 0, .636, 2.476, 2.477, .231, .218);
   m.box(glass, 0, 1.739, .157, 2.126, .918, 1.489);
-  m.box(paint, 0, 2.236, .167, 2.341, .17, 1.699);
+  // A salvage rack spans the vehicle, matching the walkable top.
+  const roof = motion.platforms.truck / 1000;
+  m.box(paint, 0, roof - .144, .167, 2.341, .152, 1.699);
+  m.box(shadow, 0, roof - .089, 0, 2.58, .102, 5.03);
+  for (let i = 0; i < 10; i++) {
+    m.box(i % 2 ? 0x956035 : 0xb3834d, 0, roof - .022, i * .5 - 2.25, 2.53, .044, .466);
+  }
   m.box(0x5e3926, 0, 1.238, -1.516, 1.97, .124, 1.696);
   for (const side of [-1, 1]) {
     m.box(paint, side * 1.092, 1.326, -1.536, .166, .659, 1.81);
@@ -111,6 +118,7 @@ function truck(m: Batch, obstacle: Obstacle) {
     m.box(silver, side * 1.208, 1.238, .077, .113, .082, .226);
     m.box(shadow, side * 1.238, 1.748, .744, .285, .247, .155);
     for (const end of [-1, 1]) {
+      m.box(shadow, side * 1.087, 1.717, end * 2.273, .087, .947, .087);
       m.box(paint, side * 1.045, 1.788, .176 + end * .733, .157, .977, .113);
       m.column(0x20232b, side * 1.103, .519, end * 1.555, .532, .393, 1, 10, Math.PI / 2);
       m.column(silver, side * 1.315, .519, end * 1.555, .287, .063, 1, 8, Math.PI / 2);
@@ -171,8 +179,10 @@ export function landmark(obstacle: Obstacle, rng: Random) {
     case 'tower': case 'tank': tower(m, obstacle.kind === 'tank'); break;
     case 'pine': pine(m, 0, 0, 6.0 + rng() * 3.2, rng); break;
     case 'rock':
-      m.rock(0x8e8a79, -.15, .43, .109, 1.181, 1.05, .98, rng());
-      m.rock(0x686964, .611, .185, -.529, .721, .642, .692, rng());
+      m.column(0x787767, 0, motion.platforms.rock / 2000, 0, 1.28,
+        motion.platforms.rock / 1000, .88, 7, 0, 0, rng());
+      m.rock(0x8e8a79, -.445, .43, .109, 1.018, 1.064, .987, rng());
+      m.rock(0x686964, .746, .185, -.529, .721, .642, .692, rng());
       break;
   }
   const result = m.mesh();

@@ -24,3 +24,5 @@ jobs:
       - run: npm run test:live
       - run: python3 -m venv .venv && .venv/bin/python -m pip install -r agents/requirements.txt
       - run: .venv/bin/python -B -m unittest discover -s agents -v
+      - run: docker build --build-arg REVISION="$GITHUB_SHA" -t agentworld:ci .
+      - run: sh scripts/test-container.sh

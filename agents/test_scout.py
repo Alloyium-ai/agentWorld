@@ -5,7 +5,7 @@ import json
 import unittest
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from scout import Session, encode, load_world
+from scout import Session, encode, load_world, offered
 
 
 class SignedSessionTests(unittest.TestCase):
@@ -52,6 +52,17 @@ class SignedSessionTests(unittest.TestCase):
                 self.session.read(self.frame(votes))
         with self.assertRaisesRegex(ValueError, "validators"):
             Session("a" * 64, self.validators[:3] + [self.validators[0]])
+
+    def test_direction_is_free_but_the_move_must_be_available(self):
+        hints = [{"type": "move", "pace": "walk", "dx": 0, "dz": -100},
+                 {"type": "jump", "power": "normal", "dx": 0, "dz": 0},
+                 {"type": "roll", "dx": 100, "dz": 0}]
+        self.assertTrue(offered({"type": "move", "dx": 100, "dz": 0}, hints))
+        self.assertTrue(offered({"type": "jump", "power": "normal", "dx": 35, "dz": 1}, hints))
+        self.assertTrue(offered({"type": "roll", "dx": -99, "dz": 0}, hints))
+        self.assertFalse(offered(dict(hints[0], pace="sprint"), hints))
+        self.assertFalse(offered(dict(hints[1], power="extreme"), hints))
+        self.assertFalse(offered(hints[2], []))
 
     def test_remote_world_must_be_pinned_and_encrypted(self):
         with self.assertRaisesRegex(ValueError, "trusted"):

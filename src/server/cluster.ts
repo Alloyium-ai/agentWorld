@@ -7,7 +7,7 @@ import type { Descriptor } from '../net/protocol.ts';
 
 export function describe(validators: string[]): Descriptor {
   return {
-    version: '1.0', profile: 'lockstep', world: 'pinefall', epoch: randomBytes(16).toString('hex'),
+    version: '1.1', profile: 'lockstep', world: 'pinefall', epoch: randomBytes(16).toString('hex'),
     tickHz: 10, rulesDigest, terrain, validators
   };
 }

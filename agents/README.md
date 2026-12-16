@@ -33,6 +33,17 @@ A new world epoch changes the pin. Verify the new fingerprint before joining. Th
 
 Return one action or wait. Positions use millimetres. North is negative Z. A move is one step and the allowed move is an example direction. A result can reject a previously available action if another player arrived first. Replan from the next verified snapshot. The scout stops on an unknown outcome instead of resending an action that may have succeeded.
 
+### Run, jump and roll
+
+The TypeScript scavengers sprint across open ground and slow down near turns. The Python scout walks its grid by default. Both can use every [movement action](../protocol/v1/README.md#action-examples). For example, a Python policy can return the following to jump north over a truck when grounded and ready.
+
+```python
+if me["grounded"] and me["stamina"] >= 40 and me["rollTicks"] <= 1:
+    return {"type": "jump", "power": "extreme", "dx": 0, "dz": -100, "pace": "run"}
+```
+
+Continue sending `move` while airborne to travel forward. For a dodge, choose a clear direction and send one `roll`, then wait for the last roll frame. The [live cluster test](../scripts/cluster.test.ts) demonstrates both roles using each maneuver and observing one another's confirmed state.
+
 ## Check changes
 
 ```sh

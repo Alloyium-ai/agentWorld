@@ -1,11 +1,13 @@
 import { placeLoot, terrain } from './map.ts';
-import type { Action, Input, Loot, Outcome, Player, Point, State, Step, Supply } from './types.ts';
+import {
+  exampleDirection, finishTick, motion, rollStep, startTick, stride, validDirection, walkable
+} from './motion.ts';
+import type { Action, Input, Loot, Outcome, Pace, Player, Point, State, Step, Supply } from './types.ts';
 
 export { terrain };
 export const rules = {
   hz: 10,
-  speed: 550,
-  playerRadius: 380,
+  ...motion,
   maxAge: 50,
   maxPack: 3,
   restockTicks: 150,
@@ -17,27 +19,18 @@ Object.freeze(rules.recovery);
 Object.freeze(rules);
 
 const supplies: Supply[] = ['water', 'food', 'medkit'];
-const blockers = terrain.obstacles.map(({ x, z, width, depth }) => ({
-  x, z, halfX: width / 2 + rules.playerRadius, halfZ: depth / 2 + rules.playerRadius
-}));
-
-function walkable(x: number, z: number): boolean {
-  return Math.abs(x) <= terrain.radius && Math.abs(z) <= terrain.radius &&
-    !blockers.some(b => Math.abs(x - b.x) <= b.halfX && Math.abs(z - b.z) <= b.halfZ);
-}
-
 function distanceSquared(a: Point, b: Point): number {
   return (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 }
 
-function near(a: Point, b: Point): boolean {
-  return distanceSquared(a, b) <= terrain.reach ** 2;
+function near(a: Player, b: Point): boolean {
+  return distanceSquared(a, b) + a.y ** 2 <= terrain.reach ** 2;
 }
 
 type Context = { state: State; player: Player };
 type Request<K extends Action['type']> = Extract<Action, { type: K }>;
 type Status = 'applied' | 'invalid_action' | 'blocked' | 'unavailable' | 'out_of_range' |
-  'pack_full' | 'missing_supply' | 'full_health' | 'incomplete_pack';
+  'pack_full' | 'missing_supply' | 'full_health' | 'incomplete_pack' | 'exhausted' | 'airborne' | 'cooldown';
 
 // Each action owns its discovery hints and its authoritative validation.
 // Hints can expire between observation and execution.
@@ -55,36 +48,89 @@ abstract class ActionRule<K extends Action['type']> {
   }
 }
 
+function strideCost(action: Request<'move' | 'jump'>): number {
+  return action.pace === 'sprint' && (action.dx || action.dz) ? rules.stamina.sprint : 0;
+}
+
+function validStride(action: Request<'move' | 'jump'>): boolean {
+  return validDirection(action) && (action.pace === undefined ||
+    action.pace === 'walk' || action.pace === 'run' || action.pace === 'sprint');
+}
+
+const paces: Pace[] = ['walk', 'run', 'sprint'];
+
 class Move extends ActionRule<'move'> {
   readonly type = 'move';
 
   choices({ player }: Context): Request<'move'>[] {
-    // One concrete example of a continuous action, even next to a wall.
-    for (const [dx, dz] of [[0, -100], [100, 0], [0, 100], [-100, 0]]) {
-      if (walkable(player.x + dx * rules.speed / 100, player.z + dz * rules.speed / 100)) {
-        return [{ type: this.type, dx, dz }];
-      }
+    const hints: Request<'move'>[] = [];
+    for (const pace of paces) {
+      if (pace === 'sprint' && player.stamina < rules.stamina.sprint) continue;
+      const direction = exampleDirection(player, rules.paces[pace]);
+      if (direction) hints.push({ type: this.type, ...direction, pace });
     }
-    return [];
+    return hints;
   }
 
-  protected apply({ player }: Context, { dx, dz }: Request<'move'>): Status {
-    if (!Number.isInteger(dx) || !Number.isInteger(dz) || Math.abs(dx) > 100 || Math.abs(dz) > 100) {
-      return 'invalid_action';
-    }
+  protected apply({ player }: Context, action: Request<'move'>): Status {
+    if (!validStride(action)) return 'invalid_action';
+    if (!action.dx && !action.dz) return 'applied';
+    const cost = strideCost(action);
+    if (player.stamina < cost) return 'exhausted';
+    if (!stride(player, action, action.pace ?? 'walk')) return 'blocked';
+    player.stamina -= cost;
+    return 'applied';
+  }
+}
 
-    // An axis step is shorter than even the narrowest padded obstacle.
-    // Slide along walls, resolving X before Z on every replica.
-    const scale = Math.max(100, Math.ceil(Math.sqrt(dx * dx + dz * dz)));
-    const x = player.x + Math.trunc(dx * rules.speed / scale);
-    const z = player.z + Math.trunc(dz * rules.speed / scale);
-    const nextX = walkable(x, player.z) ? x : player.x;
-    const nextZ = walkable(nextX, z) ? z : player.z;
-    player.dx = nextX - player.x;
-    player.dz = nextZ - player.z;
-    player.x = nextX;
-    player.z = nextZ;
-    return player.dx || player.dz || (!dx && !dz) ? 'applied' : 'blocked';
+class Jump extends ActionRule<'jump'> {
+  readonly type = 'jump';
+
+  choices({ player }: Context): Request<'jump'>[] {
+    if (!player.grounded) return [];
+    return (['normal', 'extreme'] as const)
+      .filter(power => player.stamina >= rules.stamina[power])
+      .map(power => ({ type: this.type, power, dx: 0, dz: 0 }));
+  }
+
+  protected apply({ player }: Context, action: Request<'jump'>): Status {
+    const { power } = action;
+    if (!validStride(action) || (power !== 'normal' && power !== 'extreme')) return 'invalid_action';
+    if (!player.grounded) return 'airborne';
+    const cost = rules.stamina[power] + strideCost(action);
+    if (player.stamina < cost) return 'exhausted';
+    player.stamina -= cost;
+    player.jump = power;
+    // finishTick subtracts gravity before applying the first displacement.
+    player.vy = rules.jumpSpeed[power] + rules.gravity;
+    stride(player, action, action.pace ?? 'walk');
+    return 'applied';
+  }
+}
+
+class Roll extends ActionRule<'roll'> {
+  readonly type = 'roll';
+
+  choices({ player, state }: Context): Request<'roll'>[] {
+    if (!player.grounded || player.stamina < rules.stamina.roll ||
+        player.rollReadyAt > state.tick + 1) return [];
+    const direction = exampleDirection(player, rules.rollSpeed);
+    return direction ? [{ type: this.type, ...direction }] : [];
+  }
+
+  protected apply({ player, state }: Context, action: Request<'roll'>): Status {
+    const { dx, dz } = action;
+    if (!validDirection(action) || (!dx && !dz)) return 'invalid_action';
+    if (!player.grounded) return 'airborne';
+    if (state.tick < player.rollReadyAt) return 'cooldown';
+    if (player.stamina < rules.stamina.roll) return 'exhausted';
+    if (!rollStep(player, dx, dz)) return 'blocked';
+    player.stamina -= rules.stamina.roll;
+    player.rollTicks = rules.rollDuration;
+    player.rollDx = dx;
+    player.rollDz = dz;
+    player.rollReadyAt = state.tick + rules.rollCooldown;
+    return 'applied';
   }
 }
 
@@ -164,13 +210,14 @@ class Deliver extends ActionRule<'deliver'> {
 
 // A missing implementation for a new action is a compile-time error.
 const actions = {
-  move: new Move(), take: new Take(), use: new Use(), deliver: new Deliver()
+  move: new Move(), jump: new Jump(), roll: new Roll(),
+  take: new Take(), use: new Use(), deliver: new Deliver()
 } satisfies { [K in Action['type']]: ActionRule<K> };
 const actionRules = Object.values(actions);
 
 export function allowed(state: State, id: string): Action[] {
   const player = state.players.find(p => p.id === id);
-  if (!player) return [];
+  if (!player || player.rollTicks > 1) return [];
   return actionRules.flatMap<Action>(rule => rule.choices({ player, state }));
 }
 
@@ -192,6 +239,8 @@ function spawn(players: Player[], identity: Pick<Player, 'id' | 'name' | 'kind'>
   const { id, name, kind } = identity;
   return {
     ...position, id, name, kind, dx: 0, dz: 0, health: 100,
+    y: 0, vy: 0, grounded: true, jump: null, pace: 'walk', stamina: rules.stamina.max,
+    rollTicks: 0, rollDx: 0, rollDz: 0, rollReadyAt: 0,
     pack: { water: 0, food: 0, medkit: 0 }, runs: 0, deaths: 0
   };
 }
@@ -204,6 +253,7 @@ function act(state: State, input: Extract<Input, { type: 'act' }>, seen: Set<str
   const age = state.tick - input.observedTick;
   if (!Number.isSafeInteger(input.observedTick) || input.observedTick < 0 ||
       age <= 0 || age > rules.maxAge) return 'stale';
+  if (player.rollTicks > 0) return 'rolling';
   const rule = actionRules.find(rule => rule.type === input.action.type);
   return rule ? rule.execute({ state, player }, input.action) : 'invalid_action';
 }
@@ -211,7 +261,7 @@ function act(state: State, input: Extract<Input, { type: 'act' }>, seen: Set<str
 export function step(previous: State, inputs: Input[]): Step {
   const state: State = {
     tick: previous.tick + 1,
-    players: previous.players.map(p => ({ ...p, pack: { ...p.pack }, dx: 0, dz: 0 })),
+    players: previous.players.map(startTick),
     loot: previous.loot.map(loot => ({ ...loot }))
   };
   const results: Outcome[] = [];
@@ -230,6 +280,7 @@ export function step(previous: State, inputs: Input[]): Step {
     }
   }
 
+  for (const player of state.players) finishTick(player);
   if (state.tick % rules.drainTicks === 0) {
     for (const player of state.players) {
       if (!previous.players.some(p => p.id === player.id)) continue;
