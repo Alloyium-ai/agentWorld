@@ -132,7 +132,9 @@ export class Scavenger {
 
     const available = state.loot.filter(loot => loot.availableAt <= state.tick);
     const target = this.trip?.pickup;
-    if (player.deaths !== this.deaths || (target && !available.some(l => l.id === target.id))) {
+    // Crossing another crate en route may already have filled this need.
+    if (player.deaths !== this.deaths ||
+        (target && (player.pack[target.item] > 0 || !available.some(l => l.id === target.id)))) {
       this.trip = undefined;
     }
     this.deaths = player.deaths;

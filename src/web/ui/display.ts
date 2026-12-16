@@ -189,15 +189,12 @@ export class Display {
     this.timer = window.setTimeout(() => label('notice', ''), 2200);
   }
 
-  result(result: Outcome, action: Action, state: State | null) {
+  result(result: Outcome, action: Action) {
     if (action.type === 'move') return;
     if (result.status !== 'applied') {
       this.notify(failures[result.status] ?? 'Action rejected');
     } else if (action.type === 'deliver') {
       this.notify('Supply run complete!');
-    } else if (action.type === 'take') {
-      const item = state?.loot.find(l => l.id === action.target)?.item;
-      this.notify('Collected ' + (item ?? 'supplies'));
     } else if (action.type === 'use') {
       this.notify('Used ' + action.item);
     }
@@ -270,6 +267,7 @@ export class Display {
       const slot = this.slots.get(item)!;
       const quantity = me.pack[item];
       if (quantity === prev?.pack[item]) continue;
+      if (prev && quantity > prev.pack[item]) this.notify('Collected ' + item);
       slot.lastElementChild!.textContent = String(quantity);
       slot.setAttribute('aria-label', slot.title + ', ' + quantity + ' in backpack');
       slot.classList.toggle('filled', quantity > 0);

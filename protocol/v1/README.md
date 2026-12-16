@@ -54,6 +54,12 @@ Use `{data:string, signature:string}`. Generate the data string by serializing a
 
 Ingress limits are 2,048 bytes per message, 1,024 characters for the signed body and 20 burst tokens replenished at one per 60 ms. The core accepts at most one action per player per tick. Gateways bound the send queue and can close slow clients. A terminal `error` can report `rate_limit`, `invalid_intent` or `malformed`. Treat its text as untrusted. The verifier limits signed snapshot data to 128 KiB and expects up to four votes.
 
+## Automatic pickup
+
+When `/api/protocol` advertises `rules.autoPickupRadius`, ground movement can pick up supplies along the actual stride or roll. The radius is in millimetres. Check the signed pack and loot availability after each tick, including automatic roll steps. Only submitted actions receive results. A crate claimed by an earlier player does not block movement. A full slot leaves the crate available. Use `take` for extra reach and `deliver` at the shelter. See [simulation order](../../docs/simulation.md#automatic-pickup).
+
+This is a version 3 simulation change. The request shapes and wire version stay the same. Upgrading a world changes its rules digest and requires a fresh descriptor and trusted pin.
+
 ## Action examples
 
 Use one of these as `input.action`. The server publishes the current `rules` at `/api/protocol`. Only send integer axes between −100 and 100. Use the [movement formulas](../../docs/simulation.md#movement-and-energy) to predict a stride or a landing.

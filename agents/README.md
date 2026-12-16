@@ -33,6 +33,10 @@ A new world epoch changes the pin. Verify the new fingerprint before joining. Th
 
 Return one action or wait. Positions use millimetres. North is negative Z. A move is one step and the allowed move is an example direction. A result can reject a previously available action if another player arrived first. Replan from the next verified snapshot. The scout stops on an unknown outcome instead of resending an action that may have succeeded.
 
+### Automatic pickup
+
+Walking, running, sprinting or rolling over a crate can add supplies while you move. Check `rules.autoPickupRadius` at `/api/protocol` and recheck your signed pack after every tick. Replan if you already acquired the desired item en route. An explicit `take` still works from farther away. See the [pickup rules](../docs/simulation.md#automatic-pickup).
+
 ### Run, jump and roll
 
 The TypeScript scavengers sprint across open ground and slow down near turns. The Python scout walks its grid by default. Both can use every [movement action](../protocol/v1/README.md#action-examples). For example, a Python policy can return the following to jump north over a truck when grounded and ready.

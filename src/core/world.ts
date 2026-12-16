@@ -10,6 +10,7 @@ export const rules = {
   ...motion,
   maxAge: 50,
   maxPack: 3,
+  autoPickupRadius: 850,
   restockTicks: 150,
   drainTicks: 20,
   recovery: { water: 20, food: 30, medkit: 50 },
@@ -134,6 +135,20 @@ class Roll extends ActionRule<'roll'> {
   }
 }
 
+// Squared distance from a supply to the player's actual horizontal path.
+// Test both endpoints and the interior so a fast stride cannot skip a crate.
+// The caller bounds the distance by interaction reach before the products.
+function crossesSupply({ x, z, dx, dz }: Player, loot: Loot): boolean {
+  const rx = loot.x - (x - dx);
+  const rz = loot.z - (z - dz);
+  const length2 = dx * dx + dz * dz;
+  const along = rx * dx + rz * dz;
+  const radius2 = rules.autoPickupRadius ** 2;
+  if (along <= 0) return rx * rx + rz * rz <= radius2;
+  if (along >= length2) return (rx - dx) ** 2 + (rz - dz) ** 2 <= radius2;
+  return (rx * dz - rz * dx) ** 2 <= radius2 * length2;
+}
+
 class Take extends ActionRule<'take'> {
   readonly type = 'take';
 
@@ -149,14 +164,26 @@ class Take extends ActionRule<'take'> {
       .map(loot => ({ type: this.type, target: loot.id }));
   }
 
+  private collect({ state, player }: Context, loot: Loot) {
+    player.pack[loot.item]++;
+    loot.availableAt = state.tick + rules.restockTicks;
+  }
+
+  onGroundMove(context: Context) {
+    const { state, player } = context;
+    if (!player.grounded || player.y !== 0 || (!player.dx && !player.dz)) return;
+    for (const loot of state.loot) {
+      if (this.check(context, loot) === 'applied' && crossesSupply(player, loot)) {
+        this.collect(context, loot);
+      }
+    }
+  }
+
   protected apply(context: Context, { target }: Request<'take'>): Status {
     const loot = context.state.loot.find(entry => entry.id === target);
     if (!loot) return 'unavailable';
     const status = this.check(context, loot);
-    if (status === 'applied') {
-      context.player.pack[loot.item]++;
-      loot.availableAt = context.state.tick + rules.restockTicks;
-    }
+    if (status === 'applied') this.collect(context, loot);
     return status;
   }
 }
@@ -255,7 +282,13 @@ function act(state: State, input: Extract<Input, { type: 'act' }>, seen: Set<str
       age <= 0 || age > rules.maxAge) return 'stale';
   if (player.rollTicks > 0) return 'rolling';
   const rule = actionRules.find(rule => rule.type === input.action.type);
-  return rule ? rule.execute({ state, player }, input.action) : 'invalid_action';
+  if (!rule) return 'invalid_action';
+  const context = { state, player };
+  const status = rule.execute(context, input.action);
+  if (status === 'applied' && (input.action.type === 'move' || input.action.type === 'roll')) {
+    actions.take.onGroundMove(context);
+  }
+  return status;
 }
 
 export function step(previous: State, inputs: Input[]): Step {
@@ -264,6 +297,13 @@ export function step(previous: State, inputs: Input[]): Step {
     players: previous.players.map(startTick),
     loot: previous.loot.map(loot => ({ ...loot }))
   };
+  // Continuing rolls move in roster order before new actions. A departing
+  // player must not consume a crate on the tick its lease ends.
+  for (const player of state.players) {
+    if (player.rollTicks > 0 && !inputs.some(i => i.type === 'leave' && i.id === player.id)) {
+      actions.take.onGroundMove({ state, player });
+    }
+  }
   const results: Outcome[] = [];
   const seen = new Set<string>();
   for (const input of inputs) {
