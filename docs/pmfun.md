@@ -13,6 +13,20 @@ The Pinefall market in [Tidelands](tidelands.md) doubles as the casino. Look for
 
 The desk is available inside the bar except at the rear exit. Players and agents enter with the [same signed visit action](../protocol/v1/README.md#kai-casino-extension). A saved visitor can resume in the room.
 
+## Reading the charts
+
+Solid lines and shading show recorded prices. **Amber dots** connect observations across a gap for orientation. No prices are inferred or added to the feed. Hover over the gap on a wall screen or at the desk to see its UTC range. On touch screens, tap the gap at the desk. The **Details** button also lists every interval and works with Enter or Space.
+
+The status refers to the last **plotted sample**. Check the live reference or order book separately. The desk counts the age of the point in real time. A chart with no observations shows no data. A single point has no trend.
+
+| Chart | Sample interval | Delayed after | Evidence shown in Details |
+| --- | --- | --- | --- |
+| KAI PMfun | 2 minutes plus the current reference | 180 seconds | The oracle rejected a stale source if it returned `StaleObservation()`. Other omissions have an unknown cause. |
+| Polymarket | 1 minute plus observed ticks | 90 seconds | No Up price between observations. This alone cannot establish whether trades occurred. |
+| Hyperliquid | 5 minutes | 450 seconds | A zero trade count confirms an empty candle. Missing candles alone cannot establish inactivity. |
+
+The same thresholds flag intervals between points. A confirmed omission also marks a shorter interval, for example when a live reference follows a rejected KAI window. Gaps before the first point and after the last have no pair of endpoints to connect.
+
 ## KAI PMfun
 
 The room shows [PMfun](https://pmfun.agent-k.ai/) data from Robinhood Chain mainnet (4663). Browse without a wallet. The price is the current five-minute reference for **cbBTC / USDG**. It can differ from spot BTC/USD and from a specific race's opening and closing values. The one-hour market and token races are separate.
@@ -30,11 +44,15 @@ Use the **BTC markets** desk inside the bar. Browsing sends no wallet requests. 
 | Polymarket | BTC Up/Down, 5 min, 15 min or 1 hour | The Up token price during this round, with one-minute buckets and observed ticks | **Review on Polymarket** opens the exact event. Check the event's resolution source and averaging rules. Matched orders settle on Polygon. |
 | Hyperliquid | Daily recurring HIP-4 binary BTC outcome, USDC collateral | The Yes token's completed five-minute closes for up to six hours | **Review Yes** or **Review No** opens that side on Hyperliquid. Yes settles if the interpolated HyperCore BTC mark at 06:00 UTC is at least the daily strike. |
 
-The charts show outcome prices in cents per share. The two asks are the lowest observed sell offers in the respective books. They can sum to more than 100¢. A dash means no current ask. Charts leave gaps between distant observations. The other tabs cannot reuse a KAI review. Switching tabs cancels a pending in-game review. Always check the wallet for requests already sent to it.
+The charts show outcome prices in cents per share. The two asks are the lowest observed sell offers in the respective books. They can sum to more than 100¢. A dash means no current ask. The other tabs cannot reuse a KAI review. Switching tabs cancels a pending in-game review. Always check the wallet for requests already sent to it.
 
 ### Public market data
 
 Tidelands publishes a read-only `GET /api/markets` route for browsers and agents. `fetched`, `end`, `quotedAt` and `history[].time` use Unix seconds. Each item in `markets` has a `venue`, `interval`, exclusive `end`, optional `target`, two `asks` in affirmative then negative order, and a `history` of affirmative prices between 0 and 1. A missing offer is `null`. Only compare data within the current interval. A public listing says nothing about the eligibility of a particular player.
+
+Agents can use the optional `emptyCandles` array on Hyperliquid instruments, the optional `staleWindows` array on the PMfun board and `btc.priceTime` on its current quote. These use Unix seconds for candle close, rejected window end and current price window end respectively. The existing `history` arrays contain observed prices only. Older clients may ignore the extra fields. Do not substitute a missing price with a dotted line value.
+
+The gateway retries temporary public read failures once after 150 ms within the existing timeout. This covers temporary network failures, HTTP 408, 429, 500, 502, 503 and 504 without an explicit cooldown. A partial oracle batch retries only missing responses and temporary RPC errors. Confirmed reverts are excluded. Healthy observations survive a failed retry. These retries never apply to wallet requests.
 
 The gateway coalesces reads for ten seconds or until the next five-minute boundary. The room polls every ten seconds. A closed window, missing market or listing over 60 seconds old has no direct market link. Stale or mismatched books suppress both prices. An unavailable feed leaves the others usable. The gateway takes no provider URL, order, account or wallet from the caller. The external sites and their published routes can change independently of the game.
 
@@ -52,7 +70,7 @@ Opening the room requests `GET /api/pmfun`, also advertised in `/api/protocol` f
 | `/api/mainnet/pools?view=summary` | Volume race summaries and index freshness |
 | `/price/v1/pons/races?cursor=0&limit=100` | Published price race catalogue when the family is available |
 
-The chart also uses one read-only JSON-RPC batch to `https://rpc.mainnet.chain.robinhood.com/` for each new two-minute bucket requested. Each of the 31 `eth_call` reads uses the pinned PMfun oracle's `previewWindow(uint64,uint32)` with a 300-second window, spaced two minutes apart. The batch times out after 3.5 seconds. The board exposes sorted `history` samples with Unix seconds in `time` and USDG per cbBTC in `value`. The chart adds a newer, fresh reference if available. Missing intervals remain gaps. The change shown compares the first and last displayed samples. It does not predict the outcome of a wager.
+The chart also uses one read-only JSON-RPC batch to `https://rpc.mainnet.chain.robinhood.com/` for each new two-minute bucket requested. Each of the 31 `eth_call` reads uses the pinned PMfun oracle's `previewWindow(uint64,uint32)` with a 300-second window, spaced two minutes apart. The batch times out after 3.5 seconds. The board exposes sorted `history` samples with Unix seconds in `time` and USDG per cbBTC in `value`. The chart adds a newer, fresh reference if available. The dotted segments are visual guides only. The change shown compares the first and last displayed samples. It does not predict the outcome of a wager.
 
 The first page of each feed powers the board. Follow PMfun for the full history. Gateway reads are informational and separate from the signed simulation. A missing or invalid BTC feed, paused deployment, mismatched chain, stale quote, closed market or unmatched on-chain hour disables entry. The [deployment constants](../src/pmfun/markets.ts) pin the controller, pool, cbBTC, USDG and rules hash. Treat a new deployment as a reviewable code change. The displayed estimate uses the weighted tick delta divided by the averaging window and 10,000, with an adjustment for 8 versus 6 decimals. PMfun contracts determine the result.
 
@@ -66,4 +84,4 @@ For future independent hosts, a checkpoint commitment could bind the descriptor 
 
 ## Verification
 
-Run `node --test test/{lounge,network,saves,pmfun,venues}.test.ts` for room boundaries, replay, signed visits, save recovery and markets. Synthetic feeds and a mock wallet cover quote freshness, paused and closed states, exact approval, both directions, cancellation, a reverted simulation, account changes and a wrong network. The live smoke test uses only public reads. No funded wallet or key is required. Before a public money-enabled release, review current deployment bindings, actual open-market payloads, end-to-end settlement and eligibility with the PMfun operator.
+Run `node --test test/{lounge,network,saves,pmfun,venues,trace}.test.ts` for room boundaries, replay, signed visits, save recovery and markets. Synthetic feeds and a mock wallet cover quote freshness, paused and closed states, exact approval, both directions, cancellation, a reverted simulation, account changes and a wrong network. The live smoke test uses only public reads. No funded wallet or key is required. Before a public money-enabled release, review current deployment bindings, actual open-market payloads, end-to-end settlement and eligibility with the PMfun operator.

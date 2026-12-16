@@ -1,7 +1,8 @@
 import type { Listings, Screens } from '../../markets/contracts.ts';
 import { Exchange } from './exchange.ts';
+import { ChartNotes } from './chart-notes.ts';
 import { drawHistory } from '../art/tickers.ts';
-import { pm, tradable, usd, type Board, type Book } from '../../pmfun/markets.ts';
+import { freshReference, pm, tradable, usd, type Board, type Book } from '../../pmfun/markets.ts';
 import { parseStake, review, submit, type Review, type Wallet } from '../../pmfun/wallet.ts';
 
 const node = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -35,6 +36,9 @@ export class Casino {
   board?: Screens;
   private directory?: number;
   private exchange = new Exchange();
+  private notes = new ChartNotes(node<HTMLCanvasElement>('history'));
+  private ageTimer?: number;
+  private referenceVisible = false;
   private item?: Review;
   private busy = false;
 
@@ -47,6 +51,7 @@ export class Casino {
     }
     node('exitVenue').onclick = () => this.leave();
     this.dialog.onclose = () => {
+      clearInterval(this.ageTimer);
       this.exchange.hide();
       this.session++;
       this.cancel();
@@ -120,6 +125,12 @@ export class Casino {
   enter() {
     if (this.dialog.open || this.timer === undefined) return;
     this.dialog.showModal();
+    this.referenceVisible = false;
+    this.ageTimer = window.setInterval(() => {
+      if (node('kai').hidden) return;
+      if (this.referenceVisible && !this.busy && !freshReference(this.board?.btc,Date.now()/1000)) this.updateDesk();
+      else this.notes.tick();
+    },1000);
     node('venue').focus();
     this.dialog.scrollTop = 0;
     node('entryMessage').textContent = '';
@@ -135,7 +146,7 @@ export class Casino {
 
   private paintHistory() {
     const chart = node<HTMLCanvasElement>('history');
-    drawHistory(chart.getContext('2d')!, chart.width, chart.height, this.board, true);
+    this.notes.update(drawHistory(chart.getContext('2d')!, chart.width, chart.height, this.board, true));
   }
 
   private updateDesk() {
@@ -160,10 +171,10 @@ export class Casino {
 
   private draw(book?: Book) {
     const now = Date.now()/1000;
-    const fresh = book?.ready && now - book.timestamp < 90 && book.timestamp <= now + 5;
+    const fresh = this.referenceVisible = freshReference(book, now);
     node('btcQuote').textContent = fresh && book?.price ? money.format(book.price) + ' USDG' : '—';
     node('quoteTime').textContent = fresh && book
-      ? '5 min average · ' + time(book.timestamp) + ' · Two sources'
+      ? '5 min average · ' + time(book.priceTime ?? book.timestamp) + ' · Two sources'
       : 'Fresh pricing unavailable · Entries paused';
     const rows = node('hourList');
     rows.replaceChildren();

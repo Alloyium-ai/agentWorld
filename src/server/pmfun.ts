@@ -1,9 +1,7 @@
-import { readJson, record } from './market-json.ts';
+import { readJson, record, requestJson, retryRead, TemporaryReadError } from './market-json.ts';
 import { pm, unsigned, type Board, type Book, type Sample, type Races, type Race } from '../pmfun/markets.ts';
 
-const read = (path: string, rpc?: string) => rpc
-  ? readJson('https://rpc.mainnet.chain.robinhood.com/', rpc, 3500)
-  : readJson(pm.origin + path, undefined, 6000);
+const read = (path: string) => readJson(pm.origin + path, undefined, 6000);
 
 const list = (v: unknown) => {
   if (!Array.isArray(v)) throw Error('Missing PMfun list');
@@ -40,12 +38,15 @@ export function hourly(config: unknown, data: unknown, now: number): Book {
     c.controllerPaused === false && c.poolPaused === false && c.newExposureEnabled === true &&
     fresh(c.meta, now);
   let price: number | undefined;
+  let priceTime: number | undefined;
   if (ready && readiness.current) {
     const window = record(readiness.current);
     const delta = Number(window.weightedTickDelta);
+    const end = seconds(window.endTime);
     if (seconds(window.windowSeconds) === 300 && Number.isSafeInteger(delta) &&
-        Math.abs(delta) <= 887272 * 3000000 && Math.abs(seconds(window.endTime) - now) < 90) {
+        Math.abs(delta) <= 887272 * 3000000 && now-end < 90 && end <= now+5) {
       price = 100 * Math.pow(1.0001, delta / 3000000);
+      priceTime = end;
     }
   }
   const markets = list(record(record(data).data).markets).map(m => {
@@ -56,7 +57,7 @@ export function hourly(config: unknown, data: unknown, now: number): Book {
       up: uint(pool.yesNetStake), down: uint(pool.noNetStake), fresh: fresh(m.meta, now)
     };
   });
-  return { ready: ready && price !== undefined, price, timestamp, maxGross: uint(policy.maxMarketGross), markets };
+  return { ready: ready && price !== undefined, price, priceTime, timestamp, maxGross: uint(policy.maxMarketGross), markets };
 }
 
 export function races(value: unknown, family: 'volume' | 'price'): Races {
@@ -105,18 +106,48 @@ export function decodeSeries(input: unknown, end: number): Sample[] {
   return [...samples].sort(([a],[b]) => a-b).map(([time,value]) => ({ time, value }));
 }
 
-export class MarketBoard {
-  private series?: { end: number; data: Promise<Sample[]> };
+export async function readSeries(end: number, request = requestJson) {
+  const pending = new Map(seriesRequest(end).map(call => [call.id, call]));
+  const rows: Record<string,unknown>[] = [];
+  const staleWindows: number[] = [];
+  try {
+    await retryRead(3500, async timeout => {
+      const raw = await request('https://rpc.mainnet.chain.robinhood.com/', JSON.stringify([...pending.values()]), timeout);
+      if (!Array.isArray(raw)) throw Error('Invalid history response');
+      for (const item of raw.slice(0,100)) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const row = record(item);
+        const { id } = row;
+        if (typeof id !== 'number' || !pending.has(id)) continue;
+        const error = row.error as { code?: number; data?: string } | undefined;
+        if (error?.code === -32603 || error?.code === -32005) continue;
+        pending.delete(id);
+        if (!error) rows.push(row);
+        else if (error.code === 3 && error.data === '0x158767e7') staleWindows.push(end - (30-id)*120);
+      }
+      // Repeat only unanswered reads and transient RPC failures. Never retry
+      // a deterministic oracle revert or lose good rows when a retry fails.
+      if (pending.size) throw new TemporaryReadError();
+    });
+  } catch { /* keep the verified subset */ }
+  return { history:decodeSeries(rows,end), staleWindows:staleWindows.sort((a,b) => a-b) };
+}
 
-  private history() {
+export class MarketBoard {
+  private series?: { end: number; data: ReturnType<typeof readSeries> };
+
+  private async history() {
     // Finish the newest window just before the chain head. Append the live
     // reference separately in the display, never fill any missing intervals.
     const end = Math.floor((Date.now()/1000-30)/120)*120;
     if (this.series?.end !== end) {
-      const data = read('', JSON.stringify(seriesRequest(end))).then(v => decodeSeries(v, end)).catch(() => []);
-      this.series = { end, data };
+      this.series = { end, data:readSeries(end) };
     }
-    return this.series.data;
+    const series = this.series;
+    const result = await series.data;
+    // A completely unavailable RPC can recover on the next board refresh.
+    if (!result.history.length && !result.staleWindows.length && this.series === series) this.series = undefined;
+    return result;
   }
 
   private pending?: Promise<Board>;
@@ -137,7 +168,7 @@ export class MarketBoard {
       read('/price/v1/pons/races?cursor=0&limit=100').then(v => races(v, 'price')),
       this.history()
     ]);
-    return { fetched: Date.now(), history: history.status === 'fulfilled' ? history.value : [],
+    return { fetched: Date.now(), ...(history.status === 'fulfilled' ? history.value : { history:[] }),
       btc: btc.status === 'fulfilled' ? btc.value : undefined,
       volume: volume.status === 'fulfilled' ? volume.value : undefined,
       price: price.status === 'fulfilled' ? price.value : undefined };

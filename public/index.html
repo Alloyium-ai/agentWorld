@@ -97,6 +97,7 @@
   </svg>
 
   <canvas id="scene" aria-label="Pinefall Valley, third-person view. Press Escape for controls."></canvas>
+  <div class="gapTip" id="wallTip" hidden></div>
   <div id="markers" aria-hidden="true"></div>
   <div id="hud">
     <header class="left">
@@ -288,7 +289,7 @@
           <div><span id="downName"></span><strong id="downAsk"></strong></div>
         </div>
         <div class="marketCaption"><span id="plotTitle"></span><span id="bookTime"></span></div>
-        <canvas id="oddsChart" width="1200" height="294" role="img"></canvas>
+        <div class="pricePlot"><canvas id="oddsChart" width="1200" height="294" role="img"></canvas></div>
         <p id="resolutionRule"></p>
         <div id="tradeLinks">
           <a id="officialMarket" target="_blank" rel="noopener noreferrer"></a>
@@ -306,7 +307,7 @@
         <strong id="btcQuote">—</strong>
         <div id="quoteTime">Requesting PMfun prices…</div>
       </div>
-      <canvas id="history" width="1150" height="332" aria-label="cbBTC / USDG over the past hour, five-minute averages"></canvas>
+      <div class="pricePlot"><canvas id="history" width="1150" height="332" role="img" aria-label="cbBTC / USDG over the past hour, five-minute averages"></canvas></div>
       <div class="venueLine"><h3>Up or down</h3><a href="https://pmfun.agent-k.ai/cbbtc-usdg" target="_blank" rel="noopener noreferrer">Markets &amp; claims</a></div>
       <div id="hourList"></div>
       <form id="ticket" hidden>

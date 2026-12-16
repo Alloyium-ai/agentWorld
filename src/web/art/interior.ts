@@ -1,4 +1,4 @@
-import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene } from 'three';
+import { DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2 } from 'three';
 import { lounge } from '../../core/lounge.ts';
 import type { State } from '../../core/types.ts';
 import type { Screens } from '../../markets/contracts.ts';
@@ -6,7 +6,9 @@ import { Avatar } from './actors.ts';
 import { casinoArt } from './bar.ts';
 import { release } from './geometry.ts';
 import { contactShadow } from './landscape.ts';
+import type { Panel } from './panel.ts';
 import { RasterView } from './raster.ts';
+import { gapAt } from './trace.ts';
 import { GpuView, type WorldView } from './view.ts';
 
 // Keep the outdoor assets warm, sharing the canvas and its one graphics context.
@@ -19,6 +21,8 @@ export class Interior {
   private readonly view: GpuView | RasterView;
   private width = 0;
   private height = 0;
+  private readonly ray = new Raycaster();
+  private readonly tip = document.getElementById('wallTip')!;
 
   constructor(view: WorldView) {
     const { floor, panels, meshes } = this.art;
@@ -27,13 +31,39 @@ export class Interior {
     this.stage.add(key, new HemisphereLight(0xfff1ee,0xe0b9ff,2.08), floor, ...meshes, ...panels);
     this.view = view instanceof GpuView ? view :
       new RasterView(view.domElement, floor, floor.material.map!.image as HTMLCanvasElement, meshes, panels);
+    view.domElement.addEventListener('pointermove',this.inspect);
+    view.domElement.addEventListener('pointerleave',this.hideTip);
+    view.domElement.addEventListener('pointerdown',this.hideTip);
   }
+
+  private hideTip = () => { this.tip.hidden = true; };
+
+  // Only raycast the small set of panels on hover, never on a frame or drag.
+  private inspect = (event: PointerEvent) => {
+    this.hideTip();
+    if (event.buttons || event.pointerType === 'touch') return;
+    const { clientX:x, clientY:y } = event;
+    const { tickers } = this.art;
+    this.ray.setFromCamera(new Vector2(2*x/innerWidth-1,1-2*y/innerHeight),this.camera);
+    const hit = this.ray.intersectObjects<Panel>(tickers.panels,false)[0];
+    if (!hit?.uv) return;
+    const trace = tickers.traces.get(hit.object);
+    if (!trace) return;
+    const { width, height } = hit.object.ctx.canvas;
+    const gap = gapAt(trace,hit.uv.x*width,(1-hit.uv.y)*height);
+    if (!gap) return;
+    this.tip.textContent = gap.message;
+    this.tip.hidden = false;
+    this.tip.style.left = Math.max(4, Math.min(x+12,innerWidth-this.tip.offsetWidth-8))+'px';
+    this.tip.style.top = Math.max(4, Math.min(y+16,innerHeight-this.tip.offsetHeight-8))+'px';
+  };
 
   render(state: State, id: string, yaw: number, pitch: number, dt: number, time: number, board?: Screens) {
     const { camera, avatars, view } = this;
-    if (this.art.tickers.update(board)) view.invalidate();
+    if (this.art.tickers.update(board)) { view.invalidate(); this.hideTip(); }
     const { width, height } = view.domElement;
     if (width !== this.width || height !== this.height) {
+      this.hideTip();
       this.width = width;
       this.height = height;
       if (view instanceof RasterView) view.resize(width, height, 1);
@@ -75,9 +105,19 @@ export class Interior {
     self.visible = d >= 1.65;
     const arm = self.visible ? d : 0;
     const eye = self.visible ? 2.38 + tilt * arm * .75 : 1.67;
-    this.camera.position.set(x + arm*dx, Math.min(7.8, y + eye), z + arm*dz);
+    const px = x + arm*dx, py = Math.min(7.8, y + eye), pz = z + arm*dz;
+    const { position, rotation } = this.camera;
+    if (!this.tip.hidden && (position.x !== px || position.y !== py || position.z !== pz ||
+        rotation.y !== -yaw || rotation.x !== -tilt * .82)) this.hideTip();
+    position.set(px,py,pz);
     this.camera.rotation.set(-tilt * .82, -yaw, 0, 'YXZ');
   }
 
-  dispose() { release(this.stage); }
+  dispose() {
+    this.hideTip();
+    this.view.domElement.removeEventListener('pointermove',this.inspect);
+    this.view.domElement.removeEventListener('pointerleave',this.hideTip);
+    this.view.domElement.removeEventListener('pointerdown',this.hideTip);
+    release(this.stage);
+  }
 }

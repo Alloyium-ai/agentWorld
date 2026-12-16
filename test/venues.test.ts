@@ -100,7 +100,9 @@ function hyperFixture(outcomes:unknown[]) {
     if (q.type === 'candleSnapshot') {
       assert.equal(q.req.coin,'#4440');
       const candle = {s:'#4440',i:'5m',c:'0.6',n:3,T:(now-15)*1000};
-      return [candle,{...candle,T:(now+1)*1000},{...candle,s:'#4441',T:(now-320)*1000}];
+      return [candle,{...candle,T:(now+1)*1000},{...candle,s:'#4441',T:(now-320)*1000},
+        {...candle,n:0,T:(now-315)*1000},{...candle,n:0,T:(now+10)*1000},
+        {...candle,n:null,T:(now-615)*1000},{...candle,n:0,s:'#4441',T:(now-915)*1000}];
     }
     assert.equal(q.type,'l2Book');
     assert.ok(['#4440','#4441'].includes(q.coin));
@@ -113,6 +115,8 @@ test('HIP-4 selects the current BTC daily and binds both links to its strike, si
   const m = await source.current(now);
   assert.deepEqual(m.asks,[.61,.4]);
   assert.deepEqual(m.history,[{time:now-15,value:.6}]);
+  assert.ok(m.venue === 'hyperliquid');
+  assert.deepEqual(m.emptyCandles,[now-315]);
   assert.equal(marketUrl(m),'https://app.hyperliquid.xyz/outcomes/btc-above-612345-yes-jul-03-0600');
   assert.equal(marketUrl(m,'no'),'https://app.hyperliquid.xyz/outcomes/btc-above-612345-no-jul-03-0600');
   await assert.rejects(source.current(m.end));

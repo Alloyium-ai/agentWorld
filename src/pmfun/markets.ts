@@ -15,7 +15,7 @@ export type Hour = {
   gross: string; finalized: boolean; fresh: boolean;
 };
 export type Book = {
-  ready: boolean; timestamp: number; price?: number; maxGross: string; markets: Hour[];
+  ready: boolean; timestamp: number; price?: number; priceTime?: number; maxGross: string; markets: Hour[];
 };
 export type Race = {
   id: string; state: string; cutoff: string; entrants: { symbol: string; stake: string }[];
@@ -23,7 +23,15 @@ export type Race = {
 };
 export type Races = { stale: boolean; rows: Race[] };
 export type Sample = { time: number; value: number };
-export type Board = { fetched: number; history?: Sample[]; btc?: Book; price?: Races; volume?: Races };
+export type Board = {
+  fetched: number; history?: Sample[]; staleWindows?: number[]; btc?: Book; price?: Races; volume?: Races;
+};
+
+export function freshReference(book: Book | undefined, now: number) {
+  if (!book?.ready) return false;
+  const end = book.priceTime ?? book.timestamp;
+  return now-book.timestamp < 90 && book.timestamp <= now+5 && now-end < 90 && end <= now+5;
+}
 
 export function unsigned(value: unknown): value is string {
   return typeof value === 'string' && /^(0|[1-9][0-9]{0,77})$/.test(value) && BigInt(value) < 2n ** 256n;
@@ -31,7 +39,7 @@ export function unsigned(value: unknown): value is string {
 
 export function tradable(book: Book, hour: Hour, now: number) {
   return book.ready === true && hour.fresh === true && hour.finalized === false &&
-    Number.isSafeInteger(book.timestamp) && now >= book.timestamp - 5 && now - book.timestamp < 90 &&
+    Number.isSafeInteger(book.timestamp) && freshReference(book,now) &&
     unsigned(hour.id) && hour.id !== '0' && Number.isSafeInteger(hour.start) && hour.start % 3600 === 0 &&
     hour.end === hour.start + 3600 && Number.isSafeInteger(hour.close) && hour.close <= hour.start &&
     hour.close > now + 15 && unsigned(hour.gross) && unsigned(book.maxGross) &&

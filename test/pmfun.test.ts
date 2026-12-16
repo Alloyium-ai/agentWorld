@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hourly, races, seriesRequest, decodeSeries } from '../src/server/pmfun.ts';
-import { pm, tradable, usd } from '../src/pmfun/markets.ts';
+import { hourly, races, seriesRequest, decodeSeries, readSeries } from '../src/server/pmfun.ts';
+import { retryRead, TemporaryReadError } from '../src/server/market-json.ts';
+import { freshReference, pm, tradable, usd } from '../src/pmfun/markets.ts';
 import { parseStake, review, submit, type Wallet } from '../src/pmfun/wallet.ts';
 
 const now = Math.floor(Date.now() / 1000);
@@ -28,6 +29,13 @@ const hex = (n: bigint) => '0x' + n.toString(16).padStart(64, '0');
 
 test('the PMfun board pins the deployment and blocks stale, paused, closed or mismatched markets', () => {
   assert.equal(book.price, 100);
+  const delayed = { ...config.readiness.current, endTime:String(now-40) };
+  const older = hourly({ data:{ ...config, readiness:{ ...config.readiness, current:delayed } } },data,now);
+  assert.equal(older.priceTime,now-40);
+  assert.equal(older.timestamp,now);
+  assert.equal(freshReference(older,now+49),true);
+  assert.equal(freshReference(older,now+50),false);
+  assert.equal(tradable(older,hour,now+50),false);
   assert.equal(tradable(book, hour, now), true);
   assert.equal(tradable(book, { ...hour, finalized: true }, now), false);
   assert.equal(tradable(book, { ...hour, close: now+10 }, now), false);
@@ -130,11 +138,12 @@ test('one read-only batch targets the pinned Oracle, with 31 five-minute windows
   }
 });
 
+const row = (id: number, delta: bigint, duration=300n, time=now-3600+id*120, weight=1n) => ({
+  id, result: '0x'+[weight, BigInt.asUintN(256,delta), BigInt(time),duration,...Array(14).fill(0n)]
+    .map(n=>hex(n).slice(2)).join('')
+});
+
 test('chart orders signed tick deltas by time and omits missing, mismatched and invalid windows', () => {
-  const row = (id: number, delta: bigint, duration=300n, time=now-3600+id*120, weight=1n) => ({
-    id, result: '0x'+[weight, BigInt.asUintN(256,delta), BigInt(time),duration,...Array(14).fill(0n)]
-      .map(n=>hex(n).slice(2)).join('')
-  });
   const samples = decodeSeries([row(30,3000000n),{id:5,error:'unavailable'},row(2,-3000000n),
     row(1,0n),row(1,0n),row(0,1n,301n),row(8,0n,300n,now),row(7,0n,300n,now-2760,0n),
     row(99,1n),row(9,1n<<64n),{id:6,result:'0xbad'}],now);
@@ -143,4 +152,51 @@ test('chart orders signed tick deltas by time and omits missing, mismatched and 
   assert.equal(samples[1].value,100*Math.pow(1.0001,-1));
   assert.equal(samples[2].value,100*1.0001);
   assert.deepEqual(decodeSeries([],now),[]);
+});
+
+test('oracle retries only missing and transient reads, preserving stale rejections and healthy samples', async () => {
+  const requests: number[][] = [];
+  const result = await readSeries(now,async (_,body) => {
+    requests.push(JSON.parse(body!).map((r:{id:number}) => r.id));
+    if (requests.length === 2) return [row(9,0n),row(7,0n),row(8,0n)];
+    const healthy = Array.from({length:31},(_,i) => row(i,0n)).filter(r => r.id<7 || r.id>10);
+    return [null, ...healthy,
+      { id:7, error:{ code:3, data:'0x158767e7' } },
+      { id:8, error:{ code:-32603 } },
+      { id:10, error:{ code:3, data:'0xabcdef12' } }
+    ];
+  });
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[1],[8,9]);
+  assert.deepEqual(result.staleWindows,[now-2760]);
+  assert.equal(result.history.length,29);
+  assert.ok(!result.history.some(p => p.time === now-2760 || p.time === now-2400));
+});
+
+test('a failed second attempt retains partial data and never loops', async () => {
+  let calls = 0;
+  const result = await readSeries(now,async () => {
+    if (++calls === 1) return [row(3,0n)];
+    throw new TemporaryReadError();
+  });
+  assert.equal(calls,2);
+  assert.deepEqual(result,{ history:[{time:now-3240,value:100}], staleWindows:[] });
+});
+
+test('public read deadlines include one retry for transient failures only', async () => {
+  for (const code of ['ABORT_ERR','ECONNRESET','CERT_HAS_EXPIRED']) {
+    let calls = 0;
+    const read = retryRead(2900,async limit => {
+      assert.ok(limit < 2900 && limit > 0);
+      if (++calls === 1) throw Object.assign(Error('transport'),{code});
+      return 42;
+    });
+    if (code === 'CERT_HAS_EXPIRED') {
+      await assert.rejects(read,/transport/);
+      assert.equal(calls,1);
+    } else {
+      assert.equal(await read,42);
+      assert.equal(calls,2);
+    }
+  }
 });

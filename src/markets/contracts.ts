@@ -11,7 +11,7 @@ export type Instrument = {
   quotedAt?: number;
 } & (
   { venue: 'polymarket'; interval: Interval; slug: string; restricted: boolean } |
-  { venue: 'hyperliquid'; interval: '1d'; outcome: number; target: number; strike: string }
+  { venue: 'hyperliquid'; interval: '1d'; outcome: number; target: number; strike: string; emptyCandles?: number[] }
 );
 
 export type Listings = { fetched: number; markets: Instrument[] };

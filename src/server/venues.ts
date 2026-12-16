@@ -162,12 +162,20 @@ export class Hyperliquid implements Venue {
       return top(book.levels[1],book.time,'px');
     }));
     const start = Math.max(instrument.end - 86400, now - 6*3600);
+    const market: Instrument = { venue:'hyperliquid', interval:'1d', ...instrument, asks:[null,null], history:[] };
     const points = this.info({ type:'candleSnapshot', req:{
       coin:coins[0], interval:'5m', startTime:start*1000, endTime:now*1000
-    }}).then(data => samples(list(data,90).filter(c => c.s === coins[0] && c.i === '5m' && Number(c.n) > 0)
-      .map(c => ({ time:Math.floor(Number(c.T)/1000), value:price(c.c) })), start, now));
-    return withPrices({ venue:'hyperliquid', interval:'1d', ...instrument, asks:[null,null], history:[] },
-      books, points, now);
+    }}).then(data => {
+      const candles = list(data,90).filter(c => c.s === coins[0] && c.i === '5m').map(c => ({
+        time:Math.floor(Number(c.T)/1000), trades:c.n, close:c.c
+      })).filter(c => Number.isSafeInteger(c.time) && c.time >= start && c.time <= now);
+      const history = samples(candles.filter(c => Number(c.trades) > 0)
+        .map(c => ({ time:c.time, value:price(c.close) })), start, now);
+      // Only an explicit zero proves inactivity. A missing candle is ambiguous.
+      market.emptyCandles = candles.filter(c => c.trades === 0 || c.trades === '0').map(c => c.time);
+      return history;
+    });
+    return withPrices(market, books, points, now);
   }
 }
 

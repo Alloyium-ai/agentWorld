@@ -3,6 +3,7 @@ import {
   type Listings, type Interval, type Instrument
 } from '../../markets/contracts.ts';
 import { oddsPlot } from '../art/odds.ts';
+import { ChartNotes } from './chart-notes.ts';
 
 const node = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const text = (id:string, value:string) => { node(id).textContent = value; };
@@ -10,6 +11,7 @@ const clock = (t:number) => new Date(t*1000).toISOString().slice(11,16);
 const amount = new Intl.NumberFormat('en-US', { style:'currency', currency:'USD', maximumFractionDigits:4 });
 
 export class Exchange {
+  private notes = new ChartNotes(node<HTMLCanvasElement>('oddsChart'));
   private duration: Interval = '1h';
   private daily = false;
   private active?: Instrument;
@@ -77,7 +79,10 @@ export class Exchange {
       const now = Date.now()/1000;
       if (this.active !== this.current(now) ||
           this.active && this.asksVisible !== freshAsks(this.active,now)) this.draw();
-      else if (this.active) this.countdown(this.active.end,now);
+      else if (this.active) {
+        this.countdown(this.active.end,now);
+        this.notes.tick();
+      }
     }, 500);
   }
 
@@ -138,6 +143,6 @@ export class Exchange {
     const c = canvas.getContext('2d')!;
     c.fillStyle = '#0d1220';
     c.fillRect(0,0,canvas.width,canvas.height);
-    oddsPlot(c,m,now,0,0,canvas.width,canvas.height);
+    this.notes.update(oddsPlot(c,m,now,0,0,canvas.width,canvas.height));
   }
 }
