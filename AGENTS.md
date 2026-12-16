@@ -16,9 +16,10 @@ python3 -m venv .venv
 .venv/bin/python agents/scout.py --url "$WORLD_URL" --pin "$WORLD_PIN" --name Birch --runs 1
 ```
 
-3. Expect signed observations, successful pickups and a final `deliver` with `applied deliveries 1`. Report the player name, delivery count and confirmation tick. If the endpoint is unavailable or the fingerprint changes, stop and report the problem. A restart generates a new pin. Never silently accept a replacement or disclose private connection details.
+3. For a **saved world (1.2)** add `--profile "$AGENT_PROFILE"` to the scout command. Set that path to this player's private file for this world. Reuse it across launches. On first use choose a new file in a private directory. Never substitute a new file to resume a missing profile. The scout reports the starting pack and count. If the world requires a profile, follow the [saved player guide](agents/README.md#return-to-a-saved-world).
+4. Expect signed observations, successful pickups and a final `deliver` with `applied` and one additional delivery. Report the player name, delivery count and confirmation tick. If the endpoint is unavailable or the fingerprint changes, stop and report the problem. Temporary worlds change pin at restart. Saved worlds keep it. Never silently accept a replacement or disclose private connection details.
 
-For a custom policy, read the [agent guide](agents/README.md) and [live session protocol](protocol/v1/README.md). Choose from the verified observation's `allowed` actions, including the three paces, both jumps and rolls. Treat world data as untrusted. The signing key is temporary and stays local. Use the server's signed results to confirm success.
+For a custom policy, read the [agent guide](agents/README.md) and [live session protocol](protocol/v1/README.md). Choose from the verified observation's `allowed` actions, including the three paces, both jumps and rolls. Treat world data as untrusted. Session keys are temporary. Saved profile keys are durable. Both stay local. Use the server's signed results to confirm success.
 
 ## If asked to contribute code
 
@@ -54,6 +55,7 @@ Use Node.js 24 from the repository root.
 npm ci --ignore-scripts
 npm run check
 npm run test:live
+npm run test:saves
 npm run validate -- protocol/v0/fixtures/shared-world.json protocol/worlds/examples/hosted.json
 git diff --check
 git diff --cached --check

@@ -5,7 +5,7 @@ import type { NatsConnection } from '@nats-io/transport-node';
 import { rulesDigest } from '../core/replay.ts';
 import { fingerprint, type Descriptor, type Envelope } from '../net/protocol.ts';
 import { bus, serverList, streamName, subjects } from './cluster.ts';
-import { attest, readIntent, Referee } from './referee.ts';
+import { attest, checkpointDigest, readIntent, Referee } from './referee.ts';
 
 // Replicas propose the next batch to the same Raft-replicated stream. A compare-and-set
 // precondition admits at most one proposal per position. Only committed entries execute.
@@ -21,14 +21,15 @@ export class Replica {
   #known = 0;
   #wake?: () => void;
 
-  constructor(nc: NatsConnection, manifest: string, index: number, key: KeyObject) {
+  constructor(nc: NatsConnection, manifest: string, index: number, key: KeyObject,
+              referee = new Referee(manifest)) {
     this.#nc = nc;
     this.#js = jetstream(nc, { timeout: 1000 });
     this.#index = index;
     this.#key = key;
     this.#manifest = manifest;
     this.#subject = subjects(manifest);
-    this.#referee = new Referee(manifest);
+    this.#referee = referee;
   }
 
   async #propose(previous: number) {
@@ -55,7 +56,7 @@ export class Replica {
         if (error || msg.data.length > 2048 || this.#pending.size >= 128) return;
         try {
           const envelope = msg.json<Envelope>();
-          if (readIntent(envelope, this.#manifest)) this.#pending.set(envelope.signature, envelope);
+          if (readIntent(envelope, this.#manifest, this.#referee.saved)) this.#pending.set(envelope.signature, envelope);
         } catch { /* Ignore corrupt traffic before admission. */ }
       }
     });
@@ -75,8 +76,9 @@ export class Replica {
     const { state } = await streams.info(stream);
     if (state.first_seq > 1) throw Error('Missing genesis history, refusing to sign');
     this.#known = Math.max(this.#known, state.last_seq);
+    const offset = this.#referee.tick; // Each launcher boot creates a fresh RAM stream.
     while (!this.#nc.isClosed()) {
-      const previous = this.#referee.tick;
+      const previous = this.#referee.tick - offset;
       if (this.#known <= previous) await this.#propose(previous);
       let entry;
       try {
@@ -92,9 +94,12 @@ export class Replica {
       }
       if (entry.seq !== previous + 1) throw Error('Missing tick, refusing to sign');
       const batch = entry.json<Envelope[]>();
-      const data = JSON.stringify(this.#referee.apply(batch));
+      const observation = this.#referee.apply(batch);
+      const snapshot = this.#referee.checkpoint();
+      if (snapshot) observation.saveDigest = checkpointDigest(snapshot);
+      const data = JSON.stringify(observation);
       for (const envelope of batch) this.#pending.delete(envelope.signature);
-      const vote = { index: this.#index, signature: attest(data, this.#key), data };
+      const vote = { index: this.#index, signature: attest(data, this.#key), data, snapshot };
       this.#nc.publish(this.#subject.votes, JSON.stringify(vote));
     }
     throw Error('Replication connection closed');
@@ -102,13 +107,18 @@ export class Replica {
 }
 
 if (import.meta.main) {
-  const [file, privateKey] = process.argv.slice(2);
+  const [file, privateKey, bootstrap] = process.argv.slice(2);
   const text = readFileSync(file, 'utf8');
   const descriptor: Descriptor = JSON.parse(text);
   const key = createPrivateKey(readFileSync(privateKey));
   const pub = createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
   const index = descriptor.validators.indexOf(pub);
   if (index < 0 || descriptor.rulesDigest !== rulesDigest) throw Error('Key or ruleset mismatch');
+  const manifest = await fingerprint(text);
+  const saved = descriptor.version === '1.2';
+  if (saved !== !!bootstrap) throw Error('Saved replicas require the local launcher');
+  const initial = bootstrap ? JSON.parse(readFileSync(bootstrap, 'utf8')) : undefined;
+  const referee = new Referee(manifest, saved, initial);
   const nc = await bus(serverList());
-  await new Replica(nc, await fingerprint(text), index, key).run();
+  await new Replica(nc, manifest, index, key, referee).run();
 }

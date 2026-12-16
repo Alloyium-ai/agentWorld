@@ -19,6 +19,7 @@ export class PlayerClient {
   #name: string;
   #kind: Player['kind'];
   #pin?: string;
+  #loadProfile?: (manifest: string) => Promise<Identity>;
   #socket?: WebSocket;
   #verifier?: FrameVerifier;
   #identity?: Identity;
@@ -29,12 +30,16 @@ export class PlayerClient {
   #generation = 0;
   #watch?: ReturnType<typeof setInterval>;
 
-  constructor(base: URL, name: string, kind: Player['kind'], pin?: string) {
+  constructor(base: URL, name: string, kind: Player['kind'], pin?: string,
+              loadProfile?: (manifest: string) => Promise<Identity>) {
+    this.#loadProfile = loadProfile;
     this.#base = base;
     this.#name = name;
     this.#kind = kind;
     this.#pin = pin;
   }
+
+  get saved() { return this.#verifier?.descriptor.version === '1.2'; }
 
   reconnect() {
     this.#generation++;
@@ -61,6 +66,9 @@ export class PlayerClient {
     });
     if (!res.ok) throw Error('World unavailable');
     const verifier = await FrameVerifier.open(await res.text(), this.#pin);
+    const saved = verifier.descriptor.version === '1.2';
+    if (saved && !this.#loadProfile) throw Error('Saved worlds require a player profile');
+    const profile = saved ? await this.#loadProfile!(verifier.manifest) : undefined;
     const identity = await Identity.create();
     if (generation !== this.#generation) return;
     this.#pin = verifier.manifest;
@@ -95,7 +103,9 @@ export class PlayerClient {
           if (this.status === 'online') return this.stop('Session expired');
           if (joinedAt < 0) {
             joinedAt = tick;
-            this.#transmit({ type: 'join', id: this.selfId, name: this.#name, kind: this.#kind }, tick);
+            const proof = await profile?.proof(verifier.manifest, identity.id, tick);
+            if (generation !== this.#generation) return;
+            this.#transmit({ type: 'join', id: identity.id, name: this.#name, kind: this.#kind, profile: proof }, tick);
           } else if (tick - joinedAt > 30) return this.stop('World full or admission timed out');
           return;
         }

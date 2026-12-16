@@ -18,10 +18,10 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --chmod=644 LICENSE package.json ./
-COPY protocol/v1/input.schema.json ./protocol/v1/
+COPY protocol/v1/input.schema.json protocol/v1/input-1.2.schema.json ./protocol/v1/
 COPY public/ ./public/
 COPY src/ ./src/
-RUN chmod -R a+rX public src protocol && mkdir .runtime && chown node:node .runtime
+RUN chmod -R a+rX public src protocol && mkdir .runtime /data && chown node:node .runtime /data
 USER node
 EXPOSE 3000
 CMD ["node", "src/server/start.ts"]

@@ -1,7 +1,7 @@
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
 
 export interface Descriptor {
-  version: '1.1';
+  version: '1.1' | '1.2';
   profile: 'lockstep';
   world: string;
   epoch: string;
@@ -10,10 +10,13 @@ export interface Descriptor {
   terrain: Terrain;
   validators: string[];
 }
-export type Intent = Input | { type: 'ping'; id: string };
+export type ProfileProof = { id: string; signature: string };
+export const profileMessage = (manifest: string, session: string, tick: number) =>
+  JSON.stringify(['agentWorld/profile/1', manifest, session, tick]);
+export type Intent = (Input & { profile?: ProfileProof }) | { type: 'ping'; id: string };
 export type Request = { manifest: string; tick: number; input: Intent };
 export type Envelope = { data: string; signature: string };
-export type Observation = Step & { manifest: string; allowed: Record<string, Action[]> };
+export type Observation = Step & { saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
 export type Vote = { index: number; signature: string };
 export type Frame = { type: 'frame'; data: string; signatures: Vote[] };
 
@@ -36,7 +39,16 @@ export class Identity {
 
   static async create() {
     const pair = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']) as CryptoKeyPair;
+    return Identity.fromPair(pair);
+  }
+
+  static async fromPair(pair: CryptoKeyPair) {
     return new Identity(base64(await crypto.subtle.exportKey('raw', pair.publicKey)), pair.privateKey);
+  }
+
+  async proof(manifest: string, session: string, tick: number): Promise<ProfileProof> {
+    const data = encode(profileMessage(manifest, session, tick));
+    return { id: this.id, signature: base64(await crypto.subtle.sign('Ed25519', this.#key, data)) };
   }
 
   async sign(request: Request): Promise<Envelope> {
@@ -63,7 +75,7 @@ export class FrameVerifier {
     const manifest = await fingerprint(text);
     if (pin !== undefined && manifest !== pin) throw Error('World fingerprint changed');
     const d: Descriptor = JSON.parse(text);
-    if (d.profile !== 'lockstep' || d.version !== '1.1' || d.tickHz !== 10 ||
+    if (d.profile !== 'lockstep' || !['1.1', '1.2'].includes(d.version) || d.tickHz !== 10 ||
         d.terrain.radius !== 50_000 || d.terrain.obstacles.length > 512 ||
         d.validators.length !== 4 || new Set(d.validators).size !== 4) {
       throw Error('Unsupported world');
@@ -89,6 +101,9 @@ export class FrameVerifier {
     if (new Set(votes.filter(v => v >= 0)).size < 3) throw Error('Insufficient valid signatures');
     const obs: Observation = JSON.parse(frame.data);
     if (obs.manifest !== this.manifest || !Number.isSafeInteger(obs.state.tick)) throw Error('Wrong world');
+    if (this.descriptor.version === '1.2' && !/^[0-9a-f]{64}$/.test(obs.saveDigest ?? '')) {
+      throw Error('Missing checkpoint digest');
+    }
     if (obs.state.tick <= this.#tick) return null;
     this.#tick = obs.state.tick;
     return obs;

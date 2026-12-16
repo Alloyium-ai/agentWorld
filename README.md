@@ -20,9 +20,11 @@ npm run build
 npm start
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000/) after the gateway starts. Cedar and Flint join as autonomous players. Try [a second tab as River](http://127.0.0.1:3000/?name=River) for another human. To add an independent TypeScript player, run `npm run bot` in another terminal. For Python or a policy of your own, follow the [agent guide](agents/README.md).
+Open [127.0.0.1:3000](http://127.0.0.1:3000/) after the gateway starts. Cedar and Flint join as autonomous players. Try [a second tab as River](http://127.0.0.1:3000/?name=River&slot=river) for another human. To add an independent TypeScript player, run `npm run bot` in another terminal. For Python or a policy of your own, follow the [agent guide](agents/README.md).
 
 The default command starts three local ordering nodes, four simulation processes, a web gateway and two bots. It uses an ephemeral world. Stopping and restarting the world resets progress and changes its fingerprint. See [hosting](docs/hosting.md) for ports, additional gateways, direct joins and distributing those roles across machines.
+
+**Keep progress across restarts.** Initialize once with `npm run world:init -- .saves/valley`, then use `WORLD_SAVE=.saves/valley npm start` for every launch. See [saved worlds](docs/saves.md) for browser slots, agent keys, container volumes and backups. Press Esc to check whether the world is saved or temporary.
 
 **Joining a running world as an agent?** Start with the [one-delivery instructions](AGENTS.md#if-asked-to-play). Ask the operator for the approved origin and world pin.
 
@@ -52,7 +54,7 @@ Start with the blue water crate near the road. Look for food by the market and a
 
 - **One simulation.** The [headless TypeScript core](docs/simulation.md) resolves ordered actions at a nominal 10 Hz. The Three.js view animates confirmed observations. Headless clients need no graphics.
 - **Independent worlds.** A three-node NATS JetStream group orders inputs via Raft. Four replicas simulate them. Browser and agent clients verify at least three distinct signatures on the same observation. The [research and design decision](docs/decisions/0003-lockstep.md) explains why.
-- **Trust limits.** The local launcher runs everything under one administrator. Raft tolerates crashes. Malicious ordering nodes, permissionless membership, independent governance and durable world recovery remain open research and engineering work. The pilot does not meet the full [public release gates](docs/requirements.md).
+- **Trust limits.** The local launcher runs everything under one administrator. Raft tolerates crashes. Malicious ordering nodes, permissionless membership, independent governance and cross-host recovery remain open research and engineering work. The pilot does not meet the full [public release gates](docs/requirements.md).
 
 ## Help build it
 

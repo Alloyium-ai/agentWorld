@@ -288,12 +288,13 @@ export class Display {
     this.previous = me;
   }
 
-  draw(scene: WorldScene, state: State, me: Player, terrain: Terrain, yaw: number, latency: number) {
+  draw(scene: WorldScene, state: State, me: Player, terrain: Terrain, yaw: number, latency: number, saved: boolean) {
     if (state.tick !== this.tick || !this.route || me.id !== this.previous?.id) {
       this.tick = state.tick;
       this.route = navigate(state, me, terrain);
       this.refresh(state, me, this.route);
       label('identity', me.name + ' · ' + me.runs + (me.runs === 1 ? ' run' : ' runs') +
+        (saved ? ' · Saved world' : ' · Temporary world') +
         (latency > 0 ? ' · ' + Math.round(latency) + ' ms' : ''));
     }
     this.map.update(state, me, terrain, yaw, this.route, this.guide.open && !element('valley').hidden);

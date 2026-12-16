@@ -6,6 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { getBinaryPath } from '@eplightning/nats-server';
 import { bus, describe, provision } from './cluster.ts';
 import { createValidator } from './configure.ts';
+import type { SavedWorld } from './saves.ts';
 import { serve } from './gateway.ts';
 import { fingerprint } from '../net/protocol.ts';
 
@@ -19,6 +20,7 @@ const base = Number(process.env.BUS_PORT || 14220);
 const servers = [0, 1, 2].map(i => '127.0.0.1:' + (base + i));
 const auth = { NATS_USER: 'pilot', NATS_PASSWORD: randomBytes(24).toString('hex') };
 const env = { ...process.env, ...auth, NATS_SERVERS: servers.join(',') };
+let save: SavedWorld | undefined;
 let stopping = false;
 function shutdown(code: number) {
   if (stopping) return;
@@ -27,6 +29,7 @@ function shutdown(code: number) {
     if (child.exitCode === null && child.signalCode === null) child.kill();
   }
   setTimeout(() => {
+    save?.close();
     rmSync(root, { recursive: true, force: true });
     process.exit(code);
   }, 600);
@@ -43,6 +46,13 @@ function track(child: ChildProcess, role: string) {
 }
 
 async function launch() {
+  const dir = process.env.WORLD_SAVE;
+  if (dir !== undefined) {
+    if (!dir.trim()) throw Error('Set WORLD_SAVE to an initialized directory or unset it');
+    const { SavedWorld } = await import('./saves.ts');
+    save = await SavedWorld.open(dir);
+    console.log('Recovered world at tick', save.initial?.state.tick ?? 0);
+  }
   const binary = await getBinaryPath();
   const routes = servers.map((_, i) => 'nats://127.0.0.1:' + (base + 10 + i));
   for (let i = 0; i < 3; i++) {
@@ -59,8 +69,11 @@ async function launch() {
     const broker = spawn(binary, ['-c', path, '-l', log], { stdio: ['ignore', 'ignore', 'inherit'] });
     track(broker, 'broker-' + i);
   }
-  const validators = Array.from({ length: 4 }, (_, i) => createValidator(resolve(root, i + '.pem')));
-  const text = JSON.stringify(describe(validators));
+  const text = save?.text ?? JSON.stringify(describe(
+    Array.from({ length: 4 }, (_, i) => createValidator(resolve(root, i + '.pem')))
+  ));
+  const snapshot = resolve(root, 'bootstrap.json');
+  if (save) writeFileSync(snapshot, JSON.stringify(save.initial ?? null), { mode: 0o600 });
   const manifest = await fingerprint(text);
   const file = resolve(root, 'world.json');
   writeFileSync(file, text);
@@ -81,14 +94,16 @@ async function launch() {
     }
   }
   const host = process.env.HOST || (process.env.CODEX_PREVIEW_HOST ? '0.0.0.0' : '127.0.0.1');
-  await serve(connection, text, host, port);
+  await serve(connection, text, host, port, save, () => shutdown(1));
   for (let i = 0; i < 4; i++) {
-    track(fork('src/server/replica.ts', [file, resolve(root, i + '.pem')], { env }), 'replica-' + i);
+    track(fork('src/server/replica.ts', [file, resolve(dir ?? root, i + '.pem'), ...(save ? [snapshot] : [])], { env }), 'replica-' + i);
   }
   const bots = Number(process.env.BOTS ?? 2);
   for (let i = 0; i < Math.min(12, bots); i++) {
     const name = ['Cedar', 'Flint'][i] ?? 'Scout' + i;
-    track(fork('src/bots/run.ts', ['http://127.0.0.1:' + port, name, manifest]), 'bot-' + i);
+    const args = ['http://127.0.0.1:' + port, name, manifest];
+    if (dir) args.push(resolve(dir, 'bot-' + i + '.profile'));
+    track(fork('src/bots/run.ts', args), 'bot-' + i);
   }
 }
 launch().catch(error => { console.error(error); shutdown(1); });

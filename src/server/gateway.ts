@@ -5,6 +5,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { NatsConnection } from '@nats-io/transport-node';
 import { rules } from '../core/world.ts';
 import { fingerprint, type Descriptor, type Frame, type Observation, type Vote } from '../net/protocol.ts';
+import type { SavedWorld } from './saves.ts';
 import { capacity, lease, readIntent } from './referee.ts';
 import { bus, serverList, subjects } from './cluster.ts';
 
@@ -45,10 +46,17 @@ export class Collector {
   }
 }
 
-export async function serve(nc: NatsConnection, text: string, host: string, port: number) {
+export async function serve(nc: NatsConnection, text: string, host: string, port: number,
+                            save?: SavedWorld, onFailure?: () => void) {
   const world: Descriptor = JSON.parse(text);
   const manifest = await fingerprint(text);
+  if ((world.version === '1.2') !== !!save || (save && save.manifest !== manifest)) {
+    throw Error('Saved worlds require the local launcher and matching storage');
+  }
   const collector = new Collector(world, manifest);
+  collector.tick = save?.initial?.state.tick ?? 0;
+  let confirmedTick = collector.tick;
+  let failed = false;
   const channel = subjects(manifest);
   let confirmedAt = 0;
   let latest = '';
@@ -70,9 +78,10 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
       if (path === '/api/world') return res.end(text);
       if (path === '/api/protocol') return res.end(protocol);
       const ready = Date.now() - confirmedAt < 2500;
-      return res.writeHead(ready ? 200 : 503).end(JSON.stringify({ ready, tick: collector.tick, manifest }));
+      return res.writeHead(ready ? 200 : 503).end(JSON.stringify({ ready, tick: confirmedTick, manifest }));
     }
-    const file = files.get(path);
+    const file = save && path === '/api/input.schema.json'
+      ? ['protocol/v1/input-1.2.schema.json', 'application/json'] : files.get(path);
     if (!file) return res.writeHead(404).end();
     try {
       const bytes = readFileSync(file[0]);
@@ -110,7 +119,7 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
       if (binary) return fail('malformed');
       try {
         const envelope = JSON.parse(bytes.toString());
-        const req = readIntent(envelope, manifest);
+        const req = readIntent(envelope, manifest, !!save);
         if (!req || (id && req.input.id !== id) || (!id && req.input.type !== 'join')) {
           return fail('invalid_intent');
         }
@@ -122,17 +131,31 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
 
   nc.subscribe(channel.votes, {
     callback: (error, msg) => {
-      if (error) return;
+      if (error || failed) return;
+      let vote, frame;
       try {
-        const frame = collector.collect(msg.json());
-        if (!frame) return;
-        confirmedAt = Date.now();
-        latest = JSON.stringify(frame);
-        for (const socket of sockets.clients) {
-          if (socket.bufferedAmount > 262144) socket.terminate();
-          else if (socket.readyState === WebSocket.OPEN) socket.send(latest);
-        }
-      } catch { /* Ignore malformed votes. The client still verifies its own proof. */ }
+        vote = msg.json<Vote & { data: string; snapshot?: string }>();
+        frame = collector.collect(vote);
+      } catch { return; } // Malformed vote.
+      if (!frame) return;
+      try {
+        save?.commit(frame, vote.snapshot);
+      } catch (cause) {
+        failed = true;
+        latest = '';
+        confirmedAt = 0;
+        console.error('Checkpoint failed, stopping confirmations', cause);
+        for (const socket of sockets.clients) socket.terminate();
+        onFailure?.();
+        return;
+      }
+      confirmedTick = collector.tick;
+      confirmedAt = Date.now();
+      latest = JSON.stringify(frame);
+      for (const socket of sockets.clients) {
+        if (socket.bufferedAmount > 262144) socket.terminate();
+        else if (socket.readyState === WebSocket.OPEN) socket.send(latest);
+      }
     }
   });
   await new Promise<void>((resolve, reject) => {

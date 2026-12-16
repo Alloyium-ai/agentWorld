@@ -5,6 +5,7 @@
 !protocol/
 !protocol/v1/
 !protocol/v1/input.schema.json
+!protocol/v1/input-1.2.schema.json
 !public/
 !public/**
 !src/

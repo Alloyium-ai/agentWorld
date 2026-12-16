@@ -24,7 +24,7 @@ Use **deterministic lockstep between replicas**, with an existing Raft implement
 2. Four replicas take turns being first to propose the next batch. Other replicas may propose after staggered 12 ms delays. Each attempts a conditional publish with the previous sequence as a precondition. [JetStream](https://docs.nats.io/nats-concepts/jetstream) supplies the ordered stream. The scheduled proposer cannot unilaterally commit a batch.
 3. Each replica reads the exact next sequence from JetStream. A notification can wake the reader early. A lost notification, timed-out publish or leader change triggers another read of that sequence. Replay from genesis is possible while the entire history is retained. A gap halts that replica. Only the replicated batch determines state, leases and accepted sequence numbers.
 4. Each replica signs the exact bytes of the manifest, resulting state, outcomes and allowed actions. The gateway collects three identical observations signed by distinct configured keys. The receiving agent or browser repeats verification locally and refuses older ticks.
-5. The public descriptor is available directly. Optional directories can help players find it. Distribution of one file through a trusted channel suffices to pin a world. The local preview uses a single gateway. A second gateway can attach to the same stream without a central login.
+5. The public descriptor is available directly. Optional directories can help players find it. Distribution of one file through a trusted channel suffices to pin a world. The local preview uses a single gateway. Version 1.1 allows multiple gateways on one stream. In [saved mode](../saves.md) a single gateway verifies and writes a signed checkpoint before distributing each view.
 
 ## Failure model
 
@@ -34,7 +34,7 @@ Use **deterministic lockstep between replicas**, with an existing Raft implement
 | One signing process stops or computes a different answer | Three matching healthy replicas can still confirm the next view |
 | Fewer than three matching signatures | Clients receive no new confirmation. Health becomes unavailable. Clients time out |
 | Lost browser, client or gateway | Other gateways and replicas can continue. Rejoin with a new identity. An abandoned player expires after 150 ticks |
-| Whole local launcher stops | The session and keys are discarded. A new session has a new pin |
+| Whole local launcher stops | Temporary worlds reset and change pin. Saved worlds reopen their last signed checkpoint with the original pin |
 | Malicious broker, compromised administrator or substituted initial pin | Outside the pilot trust model. Do not treat this as Byzantine consensus |
 
 Signatures authenticate observations. They cannot by themselves prove fair scheduling, detect all censorship, establish independent administration or show an isolated newcomer the newest tick. A compromised web origin can also replace the verifier code. For independent verification, run a reviewed client with a trusted digest. The [prior trust proposal](0002-world-trust.md) and [issue 6](https://github.com/Alloyium-ai/agentWorld/issues/6) track the stronger guarantees.

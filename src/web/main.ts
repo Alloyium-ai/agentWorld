@@ -44,7 +44,7 @@ function frame(time: number) {
     }
     controls.update(dt);
     scene.render(state, selfId, controls.yaw, controls.pitch, dt);
-    display.draw(scene, state, player, terrain, controls.yaw, latency);
+    display.draw(scene, state, player, terrain, controls.yaw, latency, connection.saved);
   }
   requestAnimationFrame(frame);
 }
