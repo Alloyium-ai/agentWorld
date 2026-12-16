@@ -131,7 +131,7 @@ export class Controls {
     const tick = this.connection.state?.tick;
     if (tick === undefined || this.lastSent === tick) return;
     const action = this.pending?.action ?? this.movement();
-    if (action && this.connection.send(action)) {
+    if (action && this.connection.send(action, true)) {
       if (action.type === 'jump' || action.type === 'roll') this.maneuver = action.type;
       this.lastSent = tick;
       this.pending = undefined;
@@ -152,7 +152,6 @@ export class Controls {
     if (code === 'Space' || code.startsWith('Arrow')) event.preventDefault();
     if (event.repeat || this.pressed.has(code)) return;
     this.pressed.add(code);
-    if (code.startsWith('Arrow')) this.update(.035);
     if (moveKeys.includes(code)) {
       const move = this.movement();
       if (move) this.request(move);
@@ -180,7 +179,8 @@ export class Controls {
     });
   }
 
-  private bindLook(canvas: HTMLCanvasElement) {
+  bindLook(canvas: HTMLCanvasElement) {
+    this.lookPointer = undefined;
     canvas.onpointerdown = event => {
       if (this.lookPointer || event.button !== 0) return;
       this.lookPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };

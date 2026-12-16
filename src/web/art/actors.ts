@@ -1,6 +1,6 @@
-import { Box3, Group, MathUtils, Mesh, Vector3 } from 'three';
+import { Box3, Group, MathUtils, Mesh } from 'three';
 import { floorAt, motion } from '../../core/motion.ts';
-import { rules } from '../../core/world.ts';
+import { MotionTrack } from './motion-track.ts';
 import type { contactShadow } from './landscape.ts';
 import type { Player, Supply } from '../../core/types.ts';
 import { Batch } from './geometry.ts';
@@ -171,20 +171,15 @@ export class Avatar extends Group {
   private readonly shadow: ReturnType<typeof contactShadow>;
   private readonly bounds = new Box3();
   private readonly pose: Pose = { stride: 0, phase: 0, pace: 0, air: 0, ascent: 0, tuck: 0, landing: 0 };
-  private readonly from = new Vector3();
-  private readonly target = new Vector3();
-  private lastTick = -1;
-  private elapsed = 0;
+  private readonly track = new MotionTrack();
   private landingAge = 1;
   private airborne = false;
-  private deaths: number;
   tagOffset = 0;
 
   constructor(player: Player, shadow: ReturnType<typeof contactShadow>) {
     super();
     const robot = player.kind === 'agent';
     this.position.set(player.x / 1000, player.y / 1000, player.z / 1000);
-    this.deaths = player.deaths;
     this.shadow = shadow;
     this.add(this.tumble, shadow);
     this.tumble.add(this.hips);
@@ -196,21 +191,14 @@ export class Avatar extends Group {
     for (const side of modes) this.limbs.push(new ArmAndLeg(side, robot, this.hips, this.chest));
   }
 
-  update(player: Player, tick: number, dt: number, time: number) {
-    // Interpolate only between observed poses. A delayed snapshot cannot send
-    // a model beyond its last confirmed position or repeat an entire roll.
-    if (tick !== this.lastTick) {
-      this.from.copy(this.position);
-      this.target.set(player.x / 1000, player.y / 1000, player.z / 1000);
-      if (this.deaths !== player.deaths || this.from.distanceTo(this.target) > 4) {
-        this.from.copy(this.target);
-        this.deaths = player.deaths;
-      }
-      this.lastTick = tick;
-      this.elapsed = 0;
-    }
-    this.elapsed = Math.min(1, this.elapsed + dt * rules.hz);
-    this.position.lerpVectors(this.from, this.target, this.elapsed);
+  update(latest: Player, tick: number, dt: number, time: number) {
+    this.track.update(latest, tick, dt);
+    const { from, to: player, fraction: blend } = this.track;
+    this.position.set(
+      (from.x + (player.x - from.x) * blend) / 1000,
+      (from.y + (player.y - from.y) * blend) / 1000,
+      (from.z + (player.z - from.z) * blend) / 1000
+    );
     const floor = floorAt(this.position.x * 1000, this.position.z * 1000) / 1000;
     const surface = Number.isFinite(floor) ? floor : 0;
     this.position.y = Math.max(surface, this.position.y);
@@ -227,7 +215,7 @@ export class Avatar extends Group {
       const turn = Math.atan2(-player.dx, -player.dz) - this.rotation.y;
       this.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-18 * dt));
     }
-    const fraction = rolling ? 1 - (player.rollTicks - this.elapsed) / motion.rollDuration : 0;
+    const fraction = rolling ? 1 - (player.rollTicks - blend) / motion.rollDuration : 0;
     const pose = this.pose;
     pose.tuck = MathUtils.smoothstep(Math.min(fraction, 1 - fraction), 0, .216);
     if (this.airborne && player.grounded) this.landingAge = 0;

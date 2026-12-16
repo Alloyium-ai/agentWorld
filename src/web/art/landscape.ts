@@ -1,6 +1,6 @@
 import {
   BackSide, CanvasTexture, Color, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  NearestFilter, PlaneGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace
+  PlaneGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace
 } from 'three';
 import type { Terrain } from '../../core/types.ts';
 import { Batch, seeded } from './geometry.ts';
@@ -134,8 +134,8 @@ export function ground(terrain: Terrain) {
   }
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 2;
-  map.magFilter = NearestFilter;
+  // Linear filtering suppresses road shimmer as the camera moves.
+  map.anisotropy = 4;
   const floor = new Mesh(new PlaneGeometry(size, size), new MeshLambertMaterial({ map }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -144,16 +144,19 @@ export function ground(terrain: Terrain) {
 
 export function meadow(radius: number, compact = false) {
   const rng = seeded(28);
-  const forest = new Batch();
+  // A single mesh enclosing the camera survives every frustum test. Keep
+  // the far treeline in small sectors so the GPU can skip the ones behind us.
+  const forest = Array.from({ length: compact ? 1 : 16 }, () => new Batch());
   for (let i = 0; i < (compact ? 164 : 305); i++) {
     const angle = i * Math.PI / 2;
     const distance = radius + 2 + rng() * 14;
     const offset = (rng() - .5) * radius * 2.35;
-    pine(forest, Math.cos(angle) * distance + Math.sin(angle) * offset,
+    const sector = compact ? 0 : (i % 4) * 4 + Math.floor((offset / (radius * 2.35) + .5) * 4);
+    pine(forest[sector], Math.cos(angle) * distance + Math.sin(angle) * offset,
       Math.sin(angle) * distance - Math.cos(angle) * offset, 4 + rng() * 7, rng, true);
   }
   // Divide into chunks for frustum culling. The grass is strictly decorative.
-  const chunks = [forest.mesh()];
+  const chunks = forest.map(section => section.mesh());
   for (let i = -2; i < 2; i++) for (let j = -2; j < 2; j++) {
     const m = new Batch();
     for (let tuft = 0; tuft < 121; tuft++) {
