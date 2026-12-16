@@ -4,6 +4,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import { Identity, FrameVerifier, fingerprint, type Frame, type Intent } from '../src/net/protocol.ts';
 import { diff, expand } from '../src/net/delta.ts';
 import type { Delta } from '../src/net/protocol.ts';
+import { TimeoutError } from '@nats-io/transport-node';
+import { initialSequence } from '../src/server/replica.ts';
 import { VoteReader } from '../src/server/votes.ts';
 import { describe } from '../src/server/cluster.ts';
 import { Collector } from '../src/server/gateway.ts';
@@ -186,4 +188,23 @@ test('signed visit accepts only an explicit venue or street destination', async 
     assert.ok(readIntent(await visit('street'),manifest,saved));
     assert.equal(readIntent(await visit('arbitrary'),manifest,saved),null);
   }
+});
+
+test('startup tolerates a slow stream read but fails closed on timeouts and missing genesis', async () => {
+  let reads = 0;
+  const head = await initialSequence(async () => {
+    if (++reads === 1) throw new TimeoutError();
+    return { state:{ first_seq:1, last_seq:7 } };
+  });
+  assert.equal(head,7);
+  assert.equal(reads,2);
+  reads = 0;
+  await assert.rejects(initialSequence(async () => { reads++; throw new TimeoutError(); }), TimeoutError);
+  assert.equal(reads,3);
+  reads = 0;
+  await assert.rejects(initialSequence(async () => {
+    reads++;
+    return { state:{ first_seq:2, last_seq:7 } };
+  }), /Missing genesis/);
+  assert.equal(reads,1);
 });

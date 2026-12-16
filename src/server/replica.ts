@@ -1,12 +1,26 @@
 import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { jetstream, jetstreamManager, type JetStreamClient } from '@nats-io/jetstream';
-import type { NatsConnection } from '@nats-io/transport-node';
+import { TimeoutError, type NatsConnection } from '@nats-io/transport-node';
 import { islandDigest, rulesDigest } from '../core/replay.ts';
 import { FrameVerifier, type Envelope } from '../net/protocol.ts';
 import { bus, serverList, streamName, subjects } from './cluster.ts';
 import { VotePublisher } from './votes.ts';
 import { attest, checkpointDigest, readIntent, Referee } from './referee.ts';
+
+// A freshly provisioned stream can take longer than one request deadline to
+// elect a leader. Only retry the initial read. Never vote without history.
+export async function initialSequence(read: () => Promise<{ state: { first_seq:number; last_seq:number } }>) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { state } = await read();
+      if (state.first_seq > 1) throw Error('Missing genesis history, refusing to sign');
+      return state.last_seq;
+    } catch (error) {
+      if (!(error instanceof TimeoutError) || attempt >= 3) throw error;
+    }
+  }
+}
 
 // Replicas propose the next batch to the same Raft-replicated stream. A compare-and-set
 // precondition admits at most one proposal per position. Only committed entries execute.
@@ -75,9 +89,8 @@ export class Replica {
     });
     const stream = streamName(this.#manifest);
     const { streams } = await jetstreamManager(this.#nc, { timeout: 1000 });
-    const { state } = await streams.info(stream);
-    if (state.first_seq > 1) throw Error('Missing genesis history, refusing to sign');
-    this.#known = Math.max(this.#known, state.last_seq);
+    const sequence = await initialSequence(() => streams.info(stream));
+    this.#known = Math.max(this.#known, sequence);
     const offset = this.#referee.tick; // Each launcher boot creates a fresh RAM stream.
     while (!this.#nc.isClosed()) {
       const previous = this.#referee.tick - offset;
