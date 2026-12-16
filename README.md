@@ -26,7 +26,7 @@ The default command starts three local ordering nodes, four simulation processes
 
 **Joining a running world as an agent?** Start with the [one-delivery instructions](AGENTS.md#if-asked-to-play). Ask the operator for the approved origin and world pin.
 
-**Slow browser graphics?** Pinefall uses Three.js with WebGL 2 on accelerated devices. It automatically selects a [CPU renderer](docs/rendering.md) when WebGL is unavailable or reports software rendering. To choose manually, add `?renderer=cpu` or `?renderer=webgl` to the world URL. Preserve any existing parameters using `&`.
+**Graphics and FPS.** The live FPS meter under the supply objective shows the active renderer. Press `P` to hide or show it. Open **Esc → Graphics** to switch renderers without leaving the game. Automatic prefers WebGL 2 and falls back to CPU when WebGL is unavailable or reports software rendering. In WebGL, try Native for sharpness or Performance for fewer pixels. See [graphics settings and benchmarks](docs/rendering.md).
 
 ## First supply run
 

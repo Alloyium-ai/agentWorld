@@ -2,8 +2,9 @@ import { Connection } from './connection.ts';
 import { WorldScene } from './scene.ts';
 import { Controls } from './ui/controls.ts';
 import { Display, element } from './ui/display.ts';
+import { Graphics } from './ui/graphics.ts';
 
-const canvas = element<HTMLCanvasElement>('scene');
+let canvas = element<HTMLCanvasElement>('scene');
 const connection = new Connection();
 const display = new Display(action => controls.request(action));
 const controls = new Controls(connection, display, canvas);
@@ -16,6 +17,21 @@ connection.onResult = (result, action) => {
 element('rejoin').onclick = () => connection.reconnect();
 
 let scene: WorldScene | undefined;
+const graphics = new Graphics(choice => {
+  if (!scene || !connection.terrain) return;
+  // Canvas contexts are immutable. Swap only the drawing surface and preserve
+  // the WebSocket, player key, inventory and current camera orientation.
+  const next = document.createElement('canvas');
+  next.id = canvas.id;
+  next.setAttribute('aria-label', canvas.getAttribute('aria-label')!);
+  const replacement = new WorldScene(next, connection.terrain, choice);
+  canvas.replaceWith(next);
+  canvas = next;
+  controls.bindLook(next);
+  scene.dispose();
+  scene = replacement;
+  graphics.attach(next);
+});
 let previous = performance.now();
 let status = '';
 
@@ -32,7 +48,8 @@ function frame(time: number) {
   if (state && terrain && player && status === 'online') {
     if (!scene) {
       try {
-        scene = new WorldScene(canvas, terrain);
+        scene = new WorldScene(canvas, terrain, graphics.choice);
+        graphics.attach(canvas);
       } catch (error) {
         connection.stop('3D view unavailable');
         console.error(error);
@@ -43,6 +60,8 @@ function frame(time: number) {
       }
     }
     controls.update(dt);
+    scene.quality = graphics.quality;
+    graphics.measure(time, latency);
     scene.render(state, selfId, controls.yaw, controls.pitch, dt);
     display.draw(scene, state, player, terrain, controls.yaw, latency);
   }

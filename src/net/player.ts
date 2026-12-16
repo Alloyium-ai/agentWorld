@@ -1,7 +1,6 @@
 import type { Action, Outcome, Player, State, Terrain } from '../core/types.ts';
 import { FrameVerifier, Identity, type Intent, type Observation } from './protocol.ts';
-
-type Pending = { action: Action; seq: number; sent: number };
+import { PendingActions } from './pending.ts';
 
 // A headless agent and the browser differ only in how they select an action.
 export class PlayerClient {
@@ -24,7 +23,7 @@ export class PlayerClient {
   #identity?: Identity;
   #lastSent = -1;
   #seq = 0;
-  #pending?: Pending;
+  #pending = new PendingActions();
   #lastSeen = 0;
   #generation = 0;
   #watch?: ReturnType<typeof setInterval>;
@@ -42,7 +41,7 @@ export class PlayerClient {
     clearInterval(this.#watch);
     this.status = 'connecting';
     this.detail = '';
-    this.#pending = undefined;
+    this.#pending.reset();
     this.state = null;
     this.#seq = 0;
     this.#lastSent = -1;
@@ -102,19 +101,10 @@ export class PlayerClient {
 
         this.state = obs.state;
         this.status = 'online';
-        const pending = this.#pending;
-        if (pending) {
-          const result = obs.results.find(r => r.id === this.selfId && r.seq === pending.seq);
-          if (result) {
-            this.#pending = undefined;
-            this.latency = Math.round(performance.now() - pending.sent);
-            this.onResult(result, pending.action);
-          } else if (tick - this.#lastSent > 20) {
-            // Never replay an action with unknown status. Fresh input uses a new sequence.
-            this.#pending = undefined;
-            this.onResult({ id: this.selfId, seq: pending.seq, status: 'unknown' }, pending.action);
-          }
-        }
+        this.#pending.settle(this.selfId, tick, obs.results, (pending, result) => {
+          if (result.status !== 'unknown') this.latency = Math.round(performance.now() - pending.sent);
+          this.onResult(result, pending.action);
+        });
         this.onObservation(obs);
         if (tick - this.#lastSent >= 50) this.#transmit({ type: 'ping', id: this.selfId }, tick);
       }).catch(e => { if (generation === this.#generation) this.stop(e.message); });
@@ -129,10 +119,11 @@ export class PlayerClient {
     }).catch(() => { if (ws === this.#socket) this.stop('Signing failed'); });
   }
 
-  send(action: Action): boolean {
-    if (!this.state || this.status !== 'online' || this.#pending || this.state.tick <= this.#lastSent) return false;
-    const seq = ++this.#seq;
-    this.#pending = { action, seq, sent: performance.now() };
+  send(action: Action, streamMoves = false): boolean {
+    if (!this.state || this.status !== 'online' || this.state.tick <= this.#lastSent) return false;
+    const seq = this.#seq + 1;
+    if (!this.#pending.admit({ action, seq, tick: this.state.tick, sent: performance.now() }, streamMoves)) return false;
+    this.#seq = seq;
     this.#transmit({
       type: 'act', id: this.selfId, seq, observedTick: this.state.tick, action
     }, this.state.tick);

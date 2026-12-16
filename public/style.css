@@ -246,6 +246,28 @@ h2 { font-size: 21px; letter-spacing: -.6px; }
 nav { display: flex; gap: 6px; padding: 18px 22px 0; border-bottom: 1px solid var(--line); }
 nav button { flex: 1; font-weight: 700; font-size: 14px; padding: 10px 0; border-bottom: 2px solid transparent; }
 nav button[aria-pressed="true"] { color: var(--warm); border-color: var(--warm); }
+#performance {
+  width: fit-content; margin-top: 9px; padding: 6px 10px; font: bold 12px/1.35 var(--mono);
+  font-variant-numeric: tabular-nums; color: var(--mint); pointer-events: none;
+}
+#renderStats, #graphics label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#renderStats { padding: 13px 16px; font: 600 12px var(--mono); color: var(--mint); }
+#renderStats strong { font-size: 26px; }
+#renderStats div:last-child { text-align: right; line-height: 1.6; color: #fff9e9; }
+#bufferSize, #timing { color: #d2dcd4; }
+#timing { font: 12px/1.5 var(--mono); margin: 9px 0 12px; }
+#graphics label { border-top: 1px solid var(--line); padding: 11px 0; font-size: 14px; font-weight: 700; }
+#graphics select { font: inherit; color: inherit; background: #273935; border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; }
+#graphics input { accent-color: var(--mint); width: 18px; height: 18px; }
+#renderHelp { color: #e1dfcbce; margin-top: 6px; }
+@media (max-width: 470px) {
+  nav { padding: 12px 10px 0; gap: 4px; }
+  nav button { font-size: 12px; white-space: nowrap; }
+  #performance { font-size: 10px; padding: 4px 6px; }
+}
+@media (max-height: 480px) {
+  #performance { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--top) + 42px); }
+}
 dialog section { padding: 16px 22px 23px; }
 dialog p + p { padding-top: 10px; }
 dialog p { margin: 0; font-size: 14px; line-height: 1.5; }

@@ -4,6 +4,7 @@ import {
 } from 'three';
 import type { Point, State, Terrain } from '../core/types.ts';
 import { GpuView, softwareRendering, type WorldView } from './art/view.ts';
+import type { Quality } from './art/resolution.ts';
 import { RasterView } from './art/raster.ts';
 import { Avatar, supplyCrate } from './art/actors.ts';
 import { seeded } from './art/geometry.ts';
@@ -36,6 +37,7 @@ export class WorldScene {
   private readonly arm = new Ray();
   private readonly hit = new Vector3();
   private readonly v = new Vector3();
+  quality: Quality = 'adaptive';
   private width = 0;
   private height = 0;
   private time = 0;
@@ -43,8 +45,8 @@ export class WorldScene {
   private cameraY = 0;
   private following?: Avatar;
 
-  constructor(canvas: HTMLCanvasElement, terrain: Terrain) {
-    const software = softwareRendering();
+  constructor(canvas: HTMLCanvasElement, terrain: Terrain, choice: string) {
+    const software = softwareRendering(choice);
     canvas.dataset.renderer = software ? 'cpu' : 'webgl';
     this.sun.castShadow = true;
     this.sun.position.set(70, 82, 26);
@@ -81,6 +83,7 @@ export class WorldScene {
         [mountains, clouds, ...foliage, ...this.blockers.map(b => b.mesh)]);
     } else {
       this.renderer = new GpuView(canvas, this.stage);
+      if (canvas.dataset.softwareGl) floor.material.map!.anisotropy = 1;
     }
   }
 
@@ -163,10 +166,10 @@ export class WorldScene {
 
   private resize(dt: number) {
     // Tune only the 3D back buffer. HUD, projection and input always use CSS pixels.
-    const budget = this.renderer.pixelBudget(this.time, dt);
+    const budget = this.renderer.pixelBudget(this.time, dt, this.quality);
     const { clientWidth, clientHeight } = this.renderer.domElement;
     const width = Math.max(1, clientWidth), height = Math.max(1, clientHeight);
-    const scale = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(budget / (width * height)));
+    const scale = Math.min(window.devicePixelRatio, 2, Math.sqrt(budget / (width * height)));
     if (width === this.width && height === this.height && scale === this.scale) return;
     this.width = width;
     this.height = height;

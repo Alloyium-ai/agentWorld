@@ -113,6 +113,7 @@
         <div id="objective">Find water, food and a medkit.</div>
         <div class="segments" aria-hidden="true"><i></i><i></i><i></i></div>
       </section>
+      <div id="performance" class="pane" hidden></div>
     </header>
     <canvas id="compass" width="760" height="112" aria-hidden="true"></canvas>
     <aside class="right">
@@ -194,6 +195,7 @@
       <button data-panel="controls" aria-pressed="true">Field guide</button>
       <button data-panel="valley" aria-pressed="false">Map</button>
       <button data-panel="roster" aria-pressed="false">Players</button>
+      <button data-panel="graphics" aria-pressed="false">Graphics</button>
     </nav>
     <section id="controls">
       <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
@@ -210,6 +212,29 @@
       </dl>
       <p>Use movement controls to steer a jump or pick a roll direction. Roll from a standstill to dodge backward. Sprint, jumps and rolls cost stamina. Walk or run on the ground to recover.</p>
       <p>You lose one health every two seconds. At zero, you return to camp and lose your pack. <b>The world keeps running while this guide is open.</b></p>
+    </section>
+    <section id="graphics" hidden>
+      <div id="renderStats" class="pane">
+        <div><strong id="frameRate">—</strong> FPS</div>
+        <div><b id="backend"></b><br><span id="bufferSize"></span></div>
+      </div>
+      <div id="timing"></div>
+      <label>Renderer
+        <select id="renderer">
+          <option value="auto">Automatic</option>
+          <option value="webgl">WebGL 2</option>
+          <option value="cpu">CPU</option>
+        </select>
+      </label>
+      <label id="qualityRow">Resolution
+        <select id="quality">
+          <option value="adaptive">Adaptive</option>
+          <option value="native">Native</option>
+          <option value="performance">Performance</option>
+        </select>
+      </label>
+      <label>Show FPS in game (P)<input type="checkbox" id="showStats"></label>
+      <p id="renderHelp"></p>
     </section>
     <section id="valley" hidden>
       <canvas id="atlas" width="900" height="900" aria-label="North-up valley map"></canvas>
