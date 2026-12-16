@@ -212,7 +212,19 @@ class Scout:
             return any(2 * abs(x - b["x"]) <= b["width"] and 2 * abs(z - b["z"]) <= b["depth"]
                        for b in layout["bridges"])
 
-        self.walkable = {(x, z) for x in coords for z in coords if not islands or land(x, z)}
+        cells = {(x, z) for x in coords for z in coords if not islands or land(x, z)}
+        # A rounded movement can overshoot a grid waypoint by a few mm.
+        # Keep one free cell along each rail and away from the waterline.
+        self.walkable = ({(x, z) for x, z in cells if
+                          (x-1000, z) in cells and (x+1000, z) in cells and
+                          (x, z-1000) in cells and (x, z+1000) in cells} if islands else cells)
+        for bridge in layout.get("bridges", []):
+            # Trim the landing rows as well. A client resuming on the last
+            # millimetres of land must approach the deck from inside the rails.
+            w, d = bridge["width"], bridge["depth"]
+            x, z = point(bridge)
+            self.walkable.difference_update((x + dx*w//2, z + dz*d//2)
+                                            for dx in (-1, 1) for dz in (-1, 1))
         for box in terrain["obstacles"]:
             xs = [x for x in coords if abs(x - box["x"]) <= box["width"] / 2 + 500]
             zs = [z for z in coords if abs(z - box["z"]) <= box["depth"] / 2 + 500]
@@ -232,6 +244,8 @@ class Scout:
                 while cell is not None:
                     route.append(cell)
                     cell = previous[cell]
+                if len(route) > 1 and route[-1] not in self.walkable:
+                    route.pop()
                 return route
             x, z = cell
             for neighbor in ((x - 1000, z), (x + 1000, z), (x, z - 1000), (x, z + 1000)):

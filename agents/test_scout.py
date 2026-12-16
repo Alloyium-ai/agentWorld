@@ -7,7 +7,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from scout import Session, encode, file_profile, load_world, offered
+from scout import Scout, Session, encode, file_profile, load_world, offered
+
+
+class CrossingTests(unittest.TestCase):
+    def test_rounded_waypoints_stay_clear_of_bridge_edges(self):
+        islands = [{"id": str(z), "x": 0, "z": z, "half": 4000, "shelter": {"x": -4000, "z": z}}
+                   for z in (-8000, 8000)]
+        bridge = {"x": 0, "z": 0, "width": 6000, "depth": 8000}
+        scout = Scout({"radius": 12000, "reach": 2600, "obstacles": [], "shelter": islands[0]["shelter"],
+                       "layout": {"islands": islands, "bridges": [bridge]}})
+        path = scout.path((-3002, 4449), (-4000, -8000))
+        self.assertTrue(path)
+        self.assertTrue(all(abs(x) <= 2000 for x, z in path if abs(z) <= 4000))
 
 
 class SignedSessionTests(unittest.TestCase):
