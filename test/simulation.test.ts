@@ -150,16 +150,16 @@ test('all supply and shelter centres are clear and the supported spawn pads are 
 test('canonical keys, pinned genesis and exact divergence detection', () => {
   const initial = genesis();
   assert.equal(canonicalState(initial), canonicalState({ loot: initial.loot, players: [], tick: 0 }));
-  assert.equal(rulesDigest, '6072451396de7e9fc0cca9fad14f087cc33e3bd5dc032a0ae38eb1ccf50c45e0');
+  assert.equal(rulesDigest, 'eb47a026e9dbfd7f85cdedeb4b8efb93aa7d84e1b642656afe111ec3ad04ab6d');
   const first = new Replay();
-  assert.equal(first.hash, '16f7865d6274d25be4215d3ece627c6d17201ba55ceeb2e74562328529b345b5');
+  assert.equal(first.hash, '1ff55657e1e954bb380ae09ab320922c3228a0127accbbbccd5ef4a6f4e9c19c');
   const second = new Replay();
   const joined = first.advance([join('p')]);
-  assert.equal(first.hash, 'fee3e0c69d8a214b5481b041a5ba2c15f7d2b8f5fb1b6d879ca09c64c9570314');
+  assert.equal(first.hash, '1551d67261d60e8b94b3c9dcebaa03f2645e505c074fcf2a5378ae7530a5b5d7');
   joined.state.players[0].health = 0; // Never allow a caller to mutate replay history.
   second.advance([join('p')], first.hash);
   first.advance([act(1, water)]);
-  assert.equal(first.hash, '3f80bd6a801e9b96fb1b30c78db43eddaebd0d33957e53a79a340d176b04b480');
+  assert.equal(first.hash, 'ed9aadbc5c4cf22a4a322c95917fda74d3ab952fcfc260a24bcc06cf97c6ee01');
   assert.throws(() => second.advance([act(1, north)], first.hash), /diverged at tick 2/);
   second.advance([act(1, water)], first.hash);
 });
@@ -202,5 +202,5 @@ test('SIM-1 · 10,000 ordered ticks, eight players and a digest comparison at ea
   }
   times.sort((a, b) => a - b);
   t.diagnostic(`Core p50 ${times[4999].toFixed(4)} ms, p95 ${times[9499].toFixed(4)} ms, p99 ${times[9899].toFixed(4)} ms`);
-  assert.equal(second.hash, '132c058fe3fd219501f20e3ad26e52d72588dea4d2220d9424d4a939714164fd');
+  assert.equal(second.hash, 'b943560a7cac052fa664736da7fe7cdd7ab49fbd122c9b1c2936ac41239027fb');
 });

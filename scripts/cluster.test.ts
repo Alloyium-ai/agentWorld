@@ -106,6 +106,15 @@ test('real cluster, concurrent players, loss of broker and referees', { timeout:
     peer.onObservation = () => {};
   }
   t.diagnostic('Both clients saw running, sprinting, both jumps and a roll from the other role');
+  // The second spawn pad is directly south of water0. Neither client sent a take.
+  const second = players[0].state!.players[1].id;
+  for (const client of players) {
+    const { players: roster, loot } = client.state!;
+    assert.equal(roster.find(p => p.id === second)?.pack.water, 1);
+    assert.equal(roster.find(p => p.id !== second)?.pack.water, 0);
+    assert.ok(loot.find(l => l.id === 'water0')!.availableAt > client.state!.tick);
+  }
+  t.diagnostic('Both clients verified one automatic pickup from the same crate');
   const latencies: number[] = [];
   for (const client of players) {
     let policy: Scavenger;

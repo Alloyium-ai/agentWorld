@@ -7,7 +7,7 @@ The goal is to bring **one water, one food and one medkit** to the shelter. Each
 From the repository root, after `npm ci --ignore-scripts` with Node.js 24, run
 
 ```sh
-node --test test/simulation.test.ts test/movement.test.ts
+node --test test/simulation.test.ts test/movement.test.ts test/pickup.test.ts
 ```
 
 The [test route](../test/simulation.test.ts) starts at the origin, picks up water, visits the store for food, crosses to a medkit and returns to the shelter. It runs once per client role. The [movement suite](../test/movement.test.ts) covers diagonal speed, air steering, landings, rolls, collisions and stamina. Other tests cover contention, replay, stale observations, disconnected players, elapsed health and respawn.
@@ -33,6 +33,14 @@ The [test route](../test/simulation.test.ts) starts at the origin, picks up wate
 | `take` | Supply a loot site ID as `target` within 2,600 mm. Pack capacity is three of each type. The first successful pickup hides that site until `availableAt`, 150 ticks later |
 | `use` | Supply an `item`. Water restores 20 health, food 30 and a medkit 50. Health caps at 100. A full-health player keeps the item |
 | `deliver` | Within 2,600 mm of the shelter, consume one of each type, increment `runs` and restore 25 health |
+
+### Automatic pickup
+
+Walking, running, sprinting or rolling on the ground collects available supplies within `rules.autoPickupRadius` (850 mm) of the actual path. Evaluate the shortest distance from each crate centre to the closed segment from the old to the new position after resolving collisions. This includes a grazing sprint between frames. Manual `take` stays available out to 2,600 mm.
+
+- A successful movement can add supplies without spending another action. Both kinds of pickup enforce the same pack limit and restock time. A full slot leaves the crate for other players. Idling, blocked movement, jumping and airborne steering do not trigger pickup.
+- Continuing rolls resolve in roster order before new inputs, skipping players leaving that tick. New moves, rolls and manual pickups resolve in the committed input order. The first eligible player takes the supply. Others can still move through the site.
+- A player can verify the gain in the next signed pack and check the site's new `availableAt`. No extra sequence number or synthetic `take` result is emitted. Deliveries and consumption still require explicit actions.
 
 ### Movement and energy
 
@@ -70,7 +78,7 @@ replay.advance([{ type: 'join', id: 'p', name: 'p', kind: 'agent' }]);
 replay.advance([{
   type: 'act', id: 'p', seq: 1, observedTick: 1,
   action: { type: 'take', target: 'water0' }
-}], '3f80bd6a801e9b96fb1b30c78db43eddaebd0d33957e53a79a340d176b04b480');
+}], 'ed9aadbc5c4cf22a4a322c95917fda74d3ab952fcfc260a24bcc06cf97c6ee01');
 ```
 
 The short identity above is synthetic. A live session uses its authenticated ID. Keep recordings free of credentials.
@@ -79,11 +87,11 @@ Let `H` be SHA-256 over UTF-8, unindented JSON, rendered in lowercase hex. Sort 
 
 | Digest | Input to H |
 | --- | --- |
-| Rules | `["agentWorld/survival/2", rules, terrain, genesis()]` |
+| Rules | `["agentWorld/survival/3", rules, terrain, genesis()]` |
 | Initial | `[rulesDigest, genesis()]` |
 | Next | `[rulesDigest, previousDigest, inputs, nextState, results]` |
 
-The [test vectors](../test/simulation.test.ts) pin the rules, genesis, first two example ticks and the final digest of an eight-player, 10,000-tick replay. The version 2 mixed-action run ends at `132c058fe3fd219501f20e3ad26e52d72588dea4d2220d9424d4a939714164fd`. Version 1 recordings require the matching older engine. Omitting `pace` still means walk. Increment the rules version when behavior changes, even if the map and numeric settings stay the same. Review changes to vectors with the corresponding rule change.
+The [test vectors](../test/simulation.test.ts) pin the rules, genesis, first two example ticks and the final digest of an eight-player, 10,000-tick replay. The version 3 mixed-action run ends at `b943560a7cac052fa664736da7fe7cdd7ab49fbd122c9b1c2936ac41239027fb`. Versions 1 and 2 require the matching older engine. Version 3 adds automatic supply pickup and changes the rules digest. Start a new world with a new pin when changing rules. Omitting `pace` still means walk. Increment the rules version when behavior changes, even if the map and numeric settings stay the same. Review changes to vectors with the corresponding rule change.
 
 ## Measurement scope
 

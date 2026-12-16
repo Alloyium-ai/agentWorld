@@ -41,3 +41,21 @@ test('a scavenger waits for its own session and consumes a medkit if critically 
   state.players[0].health = 10;
   assert.deepEqual(policy.decide(state, id), { type: 'use', item: 'medkit' });
 });
+
+test('a scavenger replans after crossing a different crate with its target supply', () => {
+  const id = 'fern';
+  const policy = new Scavenger(terrain);
+  const { state } = step(genesis(), [{ type: 'join', id, name: id, kind: 'agent' }]);
+  // The scout prefers a distant water source and leaves the starter cache alone.
+  // A nearer food crate is available as soon as the walk collects the starter water.
+  state.loot = [
+    { x: 0, z: -1_200, id: 'water0', item: 'water', availableAt: 0 },
+    { x: 0, z: -6_000, id: 'water1', item: 'water', availableAt: 0 },
+    { x: 0, z: -2_000, id: 'food0', item: 'food', availableAt: 0 }
+  ];
+  const action = policy.decide(state, id)!;
+  assert.equal(action.type, 'move');
+  const next = step(state, [{ type: 'act', id, seq: 1, observedTick: state.tick, action }]);
+  assert.equal(next.state.players[0].pack.water, 1);
+  assert.deepEqual(policy.decide(next.state, id), { type: 'take', target: 'food0' });
+});

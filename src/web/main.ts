@@ -12,7 +12,7 @@ const controls = new Controls(connection, display, canvas);
 connection.onObservation = () => controls.update(0);
 connection.onResult = (result, action) => {
   controls.resolve(action);
-  display.result(result, action, connection.state);
+  display.result(result, action);
 };
 element('rejoin').onclick = () => connection.reconnect();
 
