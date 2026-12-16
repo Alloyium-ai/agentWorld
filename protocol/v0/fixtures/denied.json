@@ -1,0 +1,7 @@
+[
+  {
+    "type": "join", "version": "0.1", "world": "garden", "profile": "hosted",
+    "manifest": "37f0d556a94c2608954ee6e1f5bd6f5278f0431be6eb87e1a497e7f75d38c084"
+  },
+  { "type": "error", "code": "denied" }
+]

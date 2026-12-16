@@ -1,0 +1,6 @@
+{
+  "format": "0.1",
+  "world": "garden",
+  "profile": "hosted",
+  "gateways": ["ws://127.0.0.1:3000/garden"]
+}

@@ -1,0 +1,15 @@
+{
+  "format": "0.1",
+  "world": "garden",
+  "profile": "quorum",
+  "gateways": [
+    "wss://east.example.org/garden",
+    "wss://west.example.org/garden"
+  ],
+  "validators": [
+    "4ba9b5c72d8339216fb6f29b026d7d80d8c8584b49590687d3d244a0b9472baf",
+    "d3517481c067be0a2db0535119e5a7ab3961f38001dc8f950a63319934b1bc18",
+    "2e9b14435603d50dff29426058a7843e249135cbcf2394a78b47d0590d7c5882",
+    "6644c37e742b15641062223cf7b9715cf63272fe6b0dbf44ef317ac3db081fa2"
+  ]
+}

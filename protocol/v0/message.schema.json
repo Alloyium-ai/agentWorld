@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agentWorld 0.1 · one WebSocket text message",
+  "oneOf": [
+    { "$ref": "#/$defs/join" },
+    { "$ref": "#/$defs/welcome" },
+    { "$ref": "#/$defs/observe" },
+    { "$ref": "#/$defs/act" },
+    { "$ref": "#/$defs/result" },
+    { "$ref": "#/$defs/error" }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+    },
+    "version": { "const": "0.1" },
+    "tick": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "seq": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "action": { "const": "setReady" },
+    "player": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "positionMm", "ready"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "positionMm": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "integer", "minimum": -1000000, "maximum": 1000000 }
+        },
+        "ready": { "type": "boolean" }
+      }
+    },
+    "join": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "world", "profile", "manifest"],
+      "properties": {
+        "type": { "const": "join" },
+        "version": { "$ref": "#/$defs/version" },
+        "world": { "$ref": "#/$defs/id" },
+        "profile": { "const": "hosted" },
+        "manifest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "ticket": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" }
+      }
+    },
+    "welcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "world", "profile", "manifest", "self", "tickHz"],
+      "properties": {
+        "type": { "const": "welcome" },
+        "version": { "$ref": "#/$defs/version" },
+        "world": { "$ref": "#/$defs/id" },
+        "profile": { "const": "hosted" },
+        "manifest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "self": { "$ref": "#/$defs/id" },
+        "tickHz": { "const": 10 }
+      }
+    },
+    "observe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tick", "players", "allowed"],
+      "properties": {
+        "type": { "const": "observe" },
+        "tick": { "$ref": "#/$defs/tick" },
+        "players": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/player" }
+        },
+        "allowed": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/action" }
+        }
+      }
+    },
+    "act": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "observedTick", "action", "value"],
+      "properties": {
+        "type": { "const": "act" },
+        "seq": { "$ref": "#/$defs/seq" },
+        "observedTick": { "$ref": "#/$defs/tick" },
+        "action": { "$ref": "#/$defs/action" },
+        "value": { "type": "boolean" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seq", "tick", "status"],
+      "properties": {
+        "type": { "const": "result" },
+        "seq": { "$ref": "#/$defs/seq" },
+        "tick": { "$ref": "#/$defs/tick" },
+        "status": { "enum": ["applied", "stale", "forbidden"] }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code"],
+      "properties": {
+        "type": { "const": "error" },
+        "code": {
+          "enum": ["version", "denied", "full", "malformed", "sequence", "rate_limit"]
+        }
+      }
+    }
+  }
+}

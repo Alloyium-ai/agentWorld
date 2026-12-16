@@ -1,0 +1,18 @@
+name: Specification or test problem
+description: Report a contradiction, missing case or failing check. Use SECURITY.md for vulnerabilities.
+title: "[Problem] "
+body:
+  - type: input
+    id: context
+    attributes:
+      label: Which document, fixture or command?
+      description: Include the revision and Node version if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: What happened and what did you expect?
+      description: Give the smallest reproduction you can. Remove real credentials, invites and private logs.
+    validations:
+      required: true

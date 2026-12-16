@@ -1,0 +1,30 @@
+[
+  {
+    "type": "join", "version": "0.1", "world": "garden", "profile": "hosted",
+    "manifest": "37f0d556a94c2608954ee6e1f5bd6f5278f0431be6eb87e1a497e7f75d38c084"
+  },
+  {
+    "type": "welcome", "version": "0.1", "world": "garden", "profile": "hosted",
+    "manifest": "37f0d556a94c2608954ee6e1f5bd6f5278f0431be6eb87e1a497e7f75d38c084", "self": "p1", "tickHz": 10
+  },
+  {
+    "type": "observe",
+    "tick": 40,
+    "players": [
+      { "id": "p1", "positionMm": [0, 0, 0], "ready": false },
+      { "id": "p2", "positionMm": [1000, 0, -500], "ready": false }
+    ],
+    "allowed": ["setReady"]
+  },
+  { "type": "act", "seq": 1, "observedTick": 40, "action": "setReady", "value": true },
+  { "type": "result", "seq": 1, "tick": 41, "status": "applied" },
+  {
+    "type": "observe",
+    "tick": 41,
+    "players": [
+      { "id": "p1", "positionMm": [0, 0, 0], "ready": true },
+      { "id": "p2", "positionMm": [1000, 0, -500], "ready": true }
+    ],
+    "allowed": ["setReady"]
+  }
+]

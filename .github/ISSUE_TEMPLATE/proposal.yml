@@ -1,0 +1,25 @@
+name: Design proposal
+description: Propose a requirement, architecture decision or protocol change.
+title: "[Proposal] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who needs this and why?
+      description: Include the current requirement ID or decision link if one exists.
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Proposed change and alternatives
+      description: Cover headless agents, human clients, independent hosts and compatibility.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How could another contributor verify it?
+      description: Give a small fixture, experiment or pass condition. Flag any new trust assumptions.
+    validations:
+      required: true

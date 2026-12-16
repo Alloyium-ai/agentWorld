@@ -1,0 +1,19 @@
+{
+  "name": "agentworld-foundation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Offline checks for the agentWorld specification and protocol examples",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test scripts/*.test.mjs",
+    "check": "npm test && git diff --check",
+    "validate": "node scripts/validate.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  },
+  "license": "Apache-2.0"
+}
