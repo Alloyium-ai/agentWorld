@@ -89,8 +89,15 @@ class TrailMap {
 
 type Trip = { goal: Point; pickup?: Loot; path: Point[] };
 
+export interface Policy {
+  decide(state: State, selfId: string): Action | null;
+}
+
+export type Strategy = { priority: Supply[]; pace: 'run' | 'sprint' };
+
 /** Headless policy. Use one instance per player and feed it confirmed observations. */
-export class Scavenger {
+export class Scavenger implements Policy {
+  private strategy?: Strategy;
   private readonly terrain: Terrain;
   private readonly trails: TrailMap;
   private trip: Trip | undefined;
@@ -110,7 +117,8 @@ export class Scavenger {
     }
 
     // Leave the easiest finds around spawn to new arrivals where possible.
-    const cost = (loot: Loot) => distance(player, loot) +
+    const cost = (loot: Loot) => (this.strategy?.priority.indexOf(loot.item) ?? 0) * 1_000_000 +
+      distance(player, loot) +
       (loot.id.endsWith('0') ? 100_000 : 0);
     const targets = available.filter(loot => player.pack[loot.item] === 0);
     for (const pickup of targets.sort((a, b) => cost(a) - cost(b))) {
@@ -119,7 +127,11 @@ export class Scavenger {
     }
   }
 
-  decide(state: State, selfId: string): Action | null {
+  decide(state: State, selfId: string, strategy?: Strategy): Action | null {
+    if (strategy !== this.strategy) {
+      this.strategy = strategy;
+      this.trip = undefined;
+    }
     const player = state.players.find(p => p.id === selfId);
     if (!player || player.rollTicks > 1) return null;
     if (player.health <= 35) {
@@ -154,7 +166,7 @@ export class Scavenger {
     const point = path.at(-1) ?? goal;
     const remaining = distance(player, point);
     // Burst across open stretches. Keep enough stamina to dodge and slow down at turns.
-    this.sprinting = remaining >= 4 * cell && player.stamina >= (this.sprinting
+    this.sprinting = this.strategy?.pace !== 'run' && remaining >= 4 * cell && player.stamina >= (this.sprinting
       ? motion.stamina.roll + motion.stamina.sprint : 80);
     const pace = this.sprinting ? 'sprint' : remaining >= cell ? 'run' : 'walk';
     const scale = 100 / Math.max(motion.paces[pace], remaining);

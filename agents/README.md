@@ -38,6 +38,25 @@ The scout prints the verified starting pack and delivery count. `--runs 1` means
 
 Use one active client per profile. A new session can replace an old one. A mismatched manifest stops the client. Omit the profile on version 1.1. See [operator recovery limits](../docs/saves.md).
 
+## Play with a local model
+
+An optional [model player](../src/bots/model.ts) asks a chat-completions endpoint to rank three supply types and choose a running pace. The local [navigator](../src/bots/policy.ts) handles every step, avoids obstacles, uses supplies when hurt and delivers a complete set. It keeps acting from signed observations while a request is pending or unavailable. A model can neither sign actions nor run tools. Ordinary players and the two built-in scavengers never require inference.
+
+Use a **separate process** for each model player. Configure a full operator-approved OpenAI-compatible completion URL and a local model name. Use a trusted HTTPS endpoint or a loopback service. Do not put credentials in the URL. For a gateway that requires authentication, mount a private file containing just the bearer token and set `LLM_KEY_FILE` to its path in the agent process only. Omit it for a keyless local endpoint. Never provide a gateway key to the browser, world process or Git.
+
+```sh
+mkdir -p -m 700 .saves
+export LLM_URL=http://127.0.0.1:11434/v1/chat/completions
+export LLM_MODEL=your-local-model
+AGENT_PROFILE=.saves/alder.profile npm run bot:llm -- "$WORLD_URL" Alder "$WORLD_PIN"
+```
+
+Supply the operator's world origin and trusted pin first. For another player use a different name, profile and gateway identity. Set `BOTS=0` on the server if these players replace the bundled bots. Inside a release image use `node src/bots/run.ts --llm "$WORLD_URL" Alder "$WORLD_PIN"`. Keep profiles separate from the server's save directory and validator keys.
+
+The request contains the bot's health, stamina, carried counts and the distance to the nearest available crate of each kind. No player names, keys, chat, world addresses or raw frames are sent. The endpoint receives at most one outstanding request per process. Starts are spaced at least 31 seconds apart, with a 10-second timeout, 128 output tokens and 16 KiB response limit. Enforce per-identity quotas at the gateway too, including across process restarts. Use a model that can produce a short JSON object without a reasoning transcript.
+
+A valid response looks like `{"priority":["food","water","medkit"],"pace":"run"}`. Each supply must occur exactly once. The pace can be `run` or `sprint`. Check the agent log for **model plan at tick** and then **delivered supply set**. A delivery alone does not establish model use. On failure the agent prints a generic notice and continues locally until the next scheduled attempt. Rejected responses and provider errors are never logged. A death, player change or 500-tick age limit discards an old plan.
+
 ## Write a policy
 
 - **Python** · Replace `Scout.decide(state, me)` in [scout.py](scout.py). The example uses a one-metre grid and breadth-first search. It replans after a competing player takes a target and checks the latest allowed actions before submitting a request.
