@@ -71,7 +71,8 @@ async function launch() {
     let nc;
     try {
       nc = await bus(servers);
-      await provision(nc, manifest);
+      const leader = await provision(nc, manifest);
+      console.log('Stream leader', leader);
       connection = nc;
       break;
     } catch (e) {

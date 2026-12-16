@@ -1,6 +1,6 @@
 import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { jetstream, type JetStreamClient } from '@nats-io/jetstream';
+import { jetstream, jetstreamManager, type JetStreamClient } from '@nats-io/jetstream';
 import type { NatsConnection } from '@nats-io/transport-node';
 import { rulesDigest } from '../core/replay.ts';
 import { fingerprint, type Descriptor, type Envelope } from '../net/protocol.ts';
@@ -18,7 +18,8 @@ export class Replica {
   #key: KeyObject;
   #subject: ReturnType<typeof subjects>;
   #manifest: string;
-  #timer?: NodeJS.Timeout;
+  #known = 0;
+  #wake?: () => void;
 
   constructor(nc: NatsConnection, manifest: string, index: number, key: KeyObject) {
     this.#nc = nc;
@@ -30,20 +31,22 @@ export class Replica {
     this.#referee = new Referee(manifest);
   }
 
-  #schedule() {
-    clearTimeout(this.#timer);
-    const previous = this.#referee.tick;
-    // Rotate first proposal duty. Another replica fills the slot if the first is absent.
+  async #propose(previous: number) {
+    // Rotate first proposal duty. Other replicas fill a missing slot after a short delay.
     const delay = 100 + 12 * ((this.#index - previous % 4 + 4) % 4);
-    this.#timer = setTimeout(async () => {
-      const batch = JSON.stringify([...this.#pending.values()].slice(0, 64));
-      try {
-        await this.#js.publish(this.#subject.ticks, batch, { expect: { lastSequence: previous } });
-      } catch {
-        // A lost race or interrupted broker connection must never advance local state.
-        if (this.#referee.tick === previous) this.#schedule();
-      }
-    }, delay);
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, delay);
+      this.#wake = () => { clearTimeout(timer); resolve(); };
+    });
+    this.#wake = undefined;
+    if (this.#known > previous) return;
+    const batch = JSON.stringify([...this.#pending.values()].slice(0, 64));
+    try {
+      const ack = await this.#js.publish(this.#subject.ticks, batch, { expect: { lastSequence: previous } });
+      this.#nc.publish(this.#subject.hints, String(ack.seq));
+    } catch {
+      // A CAS race or lost response is ambiguous. Read the committed slot either way.
+    }
   }
 
   async run() {
@@ -56,20 +59,45 @@ export class Replica {
         } catch { /* Ignore corrupt traffic before admission. */ }
       }
     });
-    const consumer = await this.#js.consumers.get(streamName(this.#manifest));
-    const commits = await consumer.consume();
-    this.#schedule();
-    for await (const entry of commits) {
-      if (entry.seq <= this.#referee.tick) continue;
-      if (entry.seq !== this.#referee.tick + 1) throw Error('Missing tick, refusing to sign');
+    // Notifications reduce latency only. Re-read the exact next committed slot even
+    // when no notification arrives, including through a broker leader election.
+    this.#nc.subscribe(this.#subject.hints, {
+      callback: (error, msg) => {
+        if (error) return;
+        const seq = Number(msg.string());
+        if (!Number.isSafeInteger(seq) || seq <= this.#known) return;
+        this.#known = seq;
+        this.#wake?.();
+      }
+    });
+    const stream = streamName(this.#manifest);
+    const { streams } = await jetstreamManager(this.#nc, { timeout: 1000 });
+    const { state } = await streams.info(stream);
+    if (state.first_seq > 1) throw Error('Missing genesis history, refusing to sign');
+    this.#known = Math.max(this.#known, state.last_seq);
+    while (!this.#nc.isClosed()) {
+      const previous = this.#referee.tick;
+      if (this.#known <= previous) await this.#propose(previous);
+      let entry;
+      try {
+        entry = await streams.getMessage(stream, { seq: previous + 1 });
+      } catch {
+        // Reconnects and election gaps must never skip a position or sign a proposal.
+        this.#known = previous;
+        continue;
+      }
+      if (!entry) {
+        this.#known = previous;
+        continue;
+      }
+      if (entry.seq !== previous + 1) throw Error('Missing tick, refusing to sign');
       const batch = entry.json<Envelope[]>();
       const data = JSON.stringify(this.#referee.apply(batch));
       for (const envelope of batch) this.#pending.delete(envelope.signature);
       const vote = { index: this.#index, signature: attest(data, this.#key), data };
       this.#nc.publish(this.#subject.votes, JSON.stringify(vote));
-      this.#schedule();
     }
-    throw Error('Commit stream ended');
+    throw Error('Replication connection closed');
   }
 }
 

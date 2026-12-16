@@ -26,14 +26,15 @@ export function bus(servers: string[]) {
 
 export const streamName = (id: string) => 'AW_' + id;
 export const subjects = (id: string) => ({
-  inputs: id + '.inputs', votes: id + '.votes', ticks: id + '.ticks'
+  hints: id + '.committed', inputs: id + '.inputs', votes: id + '.votes', ticks: id + '.ticks'
 });
 
 export async function provision(nc: NatsConnection, id: string) {
   const manager = await jetstreamManager(nc, { timeout: 2000 });
-  await manager.streams.add({
+  const stream = await manager.streams.add({
     name: streamName(id), subjects: [subjects(id).ticks], num_replicas: 3,
     storage: StorageType.Memory, max_bytes: 32 * 1024 * 1024, max_msg_size: 131072,
     max_msgs: 36000
   });
+  return stream.cluster?.leader;
 }

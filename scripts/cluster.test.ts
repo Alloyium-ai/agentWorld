@@ -26,8 +26,11 @@ test('real cluster, concurrent players, loss of broker and referees', { timeout:
     }
   });
   const log: string[] = [];
+  let leader: number | undefined;
   const pids = new Map<string, number>();
   server.stdout.on('data', data => {
+    const current = /Stream leader node([0-2])/.exec(data.toString());
+    if (current) leader = Number(current[1]);
     for (const match of data.toString().matchAll(/(broker-\d|replica-\d) pid=(\d+)/g)) {
       pids.set(match[1], Number(match[2]));
     }
@@ -86,11 +89,14 @@ test('real cluster, concurrent players, loss of broker and referees', { timeout:
   t.diagnostic('Two deliveries, ' + latencies.length + ' results, p95 ' +
     latencies[Math.floor(latencies.length * .95)] + ' ms to verified result');
   const tick = (await health()).tick;
-  stop('broker-0');
-  stop('replica-1');
+  assert.notEqual(leader, undefined);
+  const failed = Number(process.env.TEST_BROKER ?? leader);
+  t.diagnostic('Initial stream leader ' + leader + ', stopping broker ' + failed);
+  stop('broker-' + failed);
+  stop('replica-' + failed);
   await until(async () => (await health()).tick >= tick + 20, 'progress after two failures', 20);
   assert(players.every(p => p.state && p.state.tick > tick && p.status === 'online'));
-  stop('replica-2');
+  stop('replica-3');
   await until(async () => !(await health()).ready, 'halted confirmation');
   const halted = (await health()).tick;
   await wait(700);
