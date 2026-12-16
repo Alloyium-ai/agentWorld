@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#17211f">
+  <title>Pinefall Valley · agentWorld</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:,">
+  <script type="module" src="/game.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <defs>
+      <symbol id="emblem" viewBox="0 0 40 42">
+        <path fill="#ffb75c" d="M20 0 39 10.5 31 15 20 9 9 15 1 10.5Z"/>
+        <path fill="#ff892d" d="M1 13 9 17.5V26l11-13 11 13v-8.5l8-4.5v18l-7 4-12-13L8 35l-7-4Z"/>
+        <path fill="#ffb75c" d="m20 27 8 10-8 5-8-5Z"/>
+      </symbol>
+      <symbol id="people" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+          <circle cx="9" cy="7" r="3.4"/><path d="M2 20v-2c0-6 14-6 14 0v2m0-16a3.5 3.5 0 0 1 0 7m3 3c3 1 3 3 3 6"/>
+        </g>
+      </symbol>
+      <symbol id="menu" viewBox="0 0 24 24">
+        <path d="M3 6h18M3 12h18M3 18h18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24">
+        <path d="m5 5 14 14M5 19 19 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="target" viewBox="0 0 24 24">
+        <path d="m12 2 10 10-10 10L2 12Z" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <path d="m12 8 4 4-4 4-4-4Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="heart" viewBox="0 0 24 24">
+        <path d="M1 5h3V2h6v3h4V2h6v3h3v8h-3v3h-3v3h-3v3h-4v-3H7v-3H4v-3H1Z" fill="currentColor"/>
+        <path d="M4 7h3v3H4Z" fill="#ffc6a8"/>
+      </symbol>
+      <symbol id="robot" viewBox="0 0 24 24">
+        <path d="M4 6h7V4H9V1h6v3h-2v2h7v3h3v8h-3v3H4v-3H1V9h3Zm3 5v4h3v-4Zm7 0v4h3v-4Z" fill="currentColor" fill-rule="evenodd"/>
+      </symbol>
+      <symbol id="shelter" viewBox="0 0 24 24">
+        <path d="M1 10 12 1l11 9v4l-3-2v10h-6v-7h-4v7H4V12l-3 2Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="mouse" viewBox="0 0 20 24">
+        <g fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="1" width="14" height="22" rx="7"/><path d="M10 1v9M3 10h14"/>
+        </g><path d="M9 2a6 6 0 0 0-5 6v1h5Z" fill="currentColor"/>
+      </symbol>
+      <!-- Inventory art shares the supply colors used on the map and crates. -->
+      <symbol id="water" viewBox="0 0 48 48">
+        <g transform="rotate(16 24 24)">
+          <path d="M18 3h12v7H18Z" fill="#1176b8"/><path d="M18 3h12v3H18Z" fill="#84dcff"/>
+          <path d="M18 10h12v3l5 5v22l-3 4H16l-3-4V18l5-5Z" fill="#86d9fb"/>
+          <path d="M28 10h2v3l5 5v22l-3 4h-5l3-4V18l-2-4Z" fill="#388ecd"/>
+          <path d="M16 19h16v20l-2 2H18l-2-2Z" fill="#279ffa"/>
+          <path d="M13 22h22v12H13Z" fill="#155b9b"/><path d="M13 22h7v12h-7Z" fill="#3675b8"/>
+          <path d="M24 23q-7 9 0 9 7 0 0-9" fill="#e8fcff"/>
+          <path d="M16 18l4-4v6h-4Zm0 18h3v4h-3Z" fill="#d3faff"/>
+        </g>
+      </symbol>
+      <symbol id="food" viewBox="0 0 48 48">
+        <g transform="rotate(-13 24 24)">
+          <path d="M9 10h30v28q-15 9-30 0Z" fill="#f99b30"/>
+          <path d="M9 10h5v30l-5-2Zm23 0h7v28l-7 3Z" fill="#b35927"/>
+          <path d="M10 17q14 6 28 0v17q-14 6-28 0Z" fill="#cf4622"/>
+          <path d="M8 9q16-10 32 0v4q-16 9-32 0ZM8 36q16 9 32 0v4q-16 9-32 0Z" fill="#e1d0a2"/>
+          <ellipse cx="24" cy="9" rx="16" ry="5" fill="#fff0c7"/><ellipse cx="24" cy="9" rx="12" ry="3" fill="#9c927c"/>
+          <ellipse cx="27" cy="8" rx="5" ry="1.8" fill="#fff0c7"/>
+          <path d="M21 24h7l1-2 4 2-1 5-3-1-3 5-6-1-4-4 2-5Z" fill="#ffcc59"/>
+          <path d="M24 26q3-9 9-6-2 4-9 6" fill="#8ecd66"/>
+        </g>
+      </symbol>
+      <symbol id="medkit" viewBox="0 0 48 48">
+        <g transform="rotate(8 24 24)">
+          <path d="M15 15V8l3-3h12l3 3v7h-4V9H19v6Z" fill="#efdbb6"/>
+          <path d="M4 16l4-4h32l4 4v21l-4 4H8l-4-4Z" fill="#c63325"/>
+          <path d="M4 16l4-4h27l4 4v20l-3 3H8l-4-3Z" fill="#f3533c"/>
+          <path d="M4 16l4-4h27l4 4Z" fill="#ff8f69"/>
+          <path d="M14 23h6v-6h6v6h6v6h-6v6h-6v-6h-6Z" fill="#fff7e2"/>
+          <path d="M39 20h5v4h-5Zm0 10h5v4h-5Z" fill="#846453"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <canvas id="scene" aria-label="Pinefall Valley, third-person view. Press Escape for controls."></canvas>
+  <div id="markers" aria-hidden="true"></div>
+  <div id="hud">
+    <header class="left">
+      <div class="brand">
+        <svg aria-hidden="true"><use href="#emblem"/></svg>
+        <div><h1>agent<span>World</span></h1><div class="location">Pinefall Valley</div></div>
+      </div>
+      <section id="mission" class="pane" aria-label="Objective">
+        <div class="missionTitle">
+          <svg aria-hidden="true"><use href="#target"/></svg>
+          Supply run
+          <span id="progress">0 / 3</span>
+        </div>
+        <div id="objective">Find water, food and a medkit.</div>
+        <div class="segments" aria-hidden="true"><i></i><i></i><i></i></div>
+      </section>
+    </header>
+    <canvas id="compass" width="760" height="112" aria-hidden="true"></canvas>
+    <aside class="right">
+      <div class="buttons">
+        <button class="pane" id="players" aria-label="Players online">
+          <i class="signal"></i>
+          <span id="count">Joining</span>
+          <svg aria-hidden="true"><use href="#people"/></svg>
+        </button>
+        <button class="pane" id="help" aria-label="Open field guide" title="Field guide (Esc)">
+          <svg aria-hidden="true"><use href="#menu"/></svg>
+        </button>
+      </div>
+      <button id="map" aria-label="Open valley map" title="Valley map (M)">
+        <canvas id="radar" width="360" height="360"></canvas>
+        <span class="north">N</span><kbd>M</kbd>
+      </button>
+    </aside>
+    <div id="health" class="pane" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100">
+      <svg aria-hidden="true"><use href="#heart"/></svg>
+      <div>
+        <div class="hpText"><span>Health</span><strong id="hp">100</strong></div>
+        <div class="bar"><div id="fill"></div></div>
+      </div>
+    </div>
+    <div id="inventory" role="group" aria-label="Backpack"></div>
+    <div id="keys" aria-hidden="true">
+      <span><kbd>WASD</kbd> Move</span>
+      <span><svg><use href="#mouse"/></svg> Look</span>
+      <span><kbd>E</kbd> Interact</span>
+    </div>
+    <div class="joystick" id="stick" aria-hidden="true"><div></div></div>
+    <button id="interact" hidden><kbd>E</kbd><span></span></button>
+    <div id="notice" role="status"></div>
+  </div>
+
+  <section id="connection" class="pane" aria-live="polite">
+    <strong id="network">Joining Pinefall Valley…</strong>
+    <span id="detail"></span>
+    <button id="rejoin" hidden>Rejoin world</button>
+  </section>
+
+  <dialog id="guide" aria-labelledby="guideTitle">
+    <header>
+      <svg aria-hidden="true"><use href="#emblem"/></svg>
+      <div><h2 id="guideTitle">Pinefall Valley</h2><div id="identity"></div></div>
+      <button id="resume" aria-label="Return to game" title="Return to game (Esc)"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </header>
+    <nav aria-label="Field guide">
+      <button data-panel="controls" aria-pressed="true">Field guide</button>
+      <button data-panel="valley" aria-pressed="false">Map</button>
+      <button data-panel="roster" aria-pressed="false">Players</button>
+    </nav>
+    <section id="controls">
+      <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
+      <dl>
+        <dt>Move</dt><dd>WASD or touch stick</dd>
+        <dt>Look around</dt><dd>Drag or arrow keys</dd>
+        <dt>Collect or deliver</dt><dd>E or tap the prompt</dd>
+        <dt>Use an item</dt><dd>1 · 2 · 3 or tap a slot</dd>
+        <dt>Map</dt><dd>M or tap the minimap</dd>
+      </dl>
+      <p>You lose one health every two seconds. At zero, you return to camp and lose your pack. <b>The world keeps running while this guide is open.</b></p>
+    </section>
+    <section id="valley" hidden>
+      <canvas id="atlas" width="900" height="900" aria-label="North-up valley map"></canvas>
+      <div id="legend"></div>
+      <p id="destination"></p>
+    </section>
+    <section id="roster" hidden>
+      <div class="row"><span>Survivor</span><span>Runs</span></div>
+      <ul id="names"></ul>
+      <p>Agents and humans use the same actions. Start an agent from the repository with <code>npm run bot</code>. Read the <a href="/api/protocol" target="_blank" rel="noopener">protocol</a> and connect to <code id="socket"></code>.</p>
+    </section>
+  </dialog>
+  <noscript>Enable JavaScript to play the 3D game.</noscript>
+</body>
+</html>

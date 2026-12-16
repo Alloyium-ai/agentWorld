@@ -1,0 +1,159 @@
+import type { Action, Loot, Player, Point, State, Supply, Terrain } from '../core/types.ts';
+
+const supplies: Supply[] = ['medkit', 'food', 'water'];
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+const stride = 550;
+const cell = 1_000;
+
+// Allow room for the player's radius and the axis-by-axis movement of one step.
+const clearance = 750;
+
+class TrailMap {
+  private readonly terrain: Terrain;
+  private readonly width: number;
+  private readonly open: Uint8Array;
+
+  constructor(terrain: Terrain) {
+    if (!(terrain.radius > 0 && terrain.radius <= 100_000)) throw new RangeError('Unsupported map size');
+    this.terrain = terrain;
+    this.width = Math.floor(2 * terrain.radius / cell) + 1;
+    this.open = new Uint8Array(this.width ** 2);
+    for (let i = 0; i < this.open.length; i++) {
+      const { x, z } = this.point(i);
+      this.open[i] = Number(!terrain.obstacles.some(box =>
+        Math.abs(x - box.x) <= box.width / 2 + clearance &&
+        Math.abs(z - box.z) <= box.depth / 2 + clearance));
+    }
+  }
+
+  private point(index: number): Point {
+    return {
+      x: (index % this.width) * cell - this.terrain.radius,
+      z: Math.floor(index / this.width) * cell - this.terrain.radius
+    };
+  }
+
+  // Breadth first search ends at interaction range, even if the target is solid.
+  route(from: Point, target: Point): Point[] | null {
+    const column = (n: number) => Math.round((n + this.terrain.radius) / cell);
+    const start = column(from.x) + this.width * column(from.z);
+    const previous = new Int32Array(this.open.length).fill(-1);
+    previous[start] = start;
+    const queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      const index = queue[i];
+      if (distance(this.point(index), target) <= this.terrain.reach - 100) {
+        const path = [];
+        for (let j = index; j !== start; j = previous[j]) path.push(this.point(j));
+        if (!path.length) path.push(this.point(start));
+        return path;
+      }
+
+      const x = index % this.width;
+      const neighbors = [index - this.width, index + this.width];
+      if (x > 0) neighbors.push(index - 1);
+      if (x + 1 < this.width) neighbors.push(index + 1);
+      for (const next of neighbors) {
+        if (this.open[next] && previous[next] === -1) {
+          previous[next] = index;
+          queue.push(next);
+        }
+      }
+    }
+    return null;
+  }
+
+  // Clip the line against each padded box to skip unnecessary grid turns.
+  clear(from: Point, to: Point): boolean {
+    return !this.terrain.obstacles.some(box => {
+      let enter = 0;
+      let exit = 1;
+      for (const axis of ['x', 'z'] as const) {
+        const half = (axis === 'x' ? box.width : box.depth) / 2 + clearance;
+        const delta = to[axis] - from[axis];
+        const offset = box[axis] - from[axis];
+        if (!delta) {
+          if (Math.abs(offset) > half) return false;
+          continue;
+        }
+        const lo = (offset - half) / delta;
+        const hi = (offset + half) / delta;
+        enter = Math.max(enter, Math.min(lo, hi));
+        exit = Math.min(exit, Math.max(lo, hi));
+        if (enter > exit) return false;
+      }
+      return true;
+    });
+  }
+}
+
+type Trip = { goal: Point; pickup?: Loot; path: Point[] };
+
+/** Headless policy. Use one instance per player and feed it confirmed observations. */
+export class Scavenger {
+  private readonly terrain: Terrain;
+  private readonly trails: TrailMap;
+  private trip: Trip | undefined;
+  private deaths = 0;
+
+  constructor(terrain: Terrain) {
+    this.terrain = terrain;
+    this.trails = new TrailMap(terrain);
+  }
+
+  private plan(player: Player, available: Loot[]): Trip | undefined {
+    if (supplies.every(item => player.pack[item] > 0)) {
+      const goal = this.terrain.shelter;
+      const path = this.trails.route(player, goal);
+      return path ? { goal, path } : undefined;
+    }
+
+    // Leave the easiest finds around spawn to new arrivals where possible.
+    const cost = (loot: Loot) => distance(player, loot) +
+      (loot.id.endsWith('0') ? 100_000 : 0);
+    const targets = available.filter(loot => player.pack[loot.item] === 0);
+    for (const pickup of targets.sort((a, b) => cost(a) - cost(b))) {
+      const path = this.trails.route(player, pickup);
+      if (path) return { goal: pickup, pickup, path };
+    }
+  }
+
+  decide(state: State, selfId: string): Action | null {
+    const player = state.players.find(p => p.id === selfId);
+    if (!player) return null;
+    if (player.health <= 35) {
+      const item = supplies.find(item => player.pack[item] > 0);
+      if (item) {
+        this.trip = undefined;
+        return { type: 'use', item };
+      }
+    }
+
+    const available = state.loot.filter(loot => loot.availableAt <= state.tick);
+    const target = this.trip?.pickup;
+    if (player.deaths !== this.deaths || (target && !available.some(l => l.id === target.id))) {
+      this.trip = undefined;
+    }
+    this.deaths = player.deaths;
+    this.trip ??= this.plan(player, available);
+    if (!this.trip) return null;
+
+    const { goal, pickup, path } = this.trip;
+    if (distance(player, goal) <= this.terrain.reach) {
+      this.trip = undefined;
+      return pickup ? { type: 'take', target: pickup.id } : { type: 'deliver' };
+    }
+
+    // Paths are stored backwards. Walk towards the furthest visible waypoint.
+    while (path.length && distance(player, path.at(-1)!) < 80) path.pop();
+    const visible = path.findIndex(point => this.trails.clear(player, point));
+    if (visible >= 0) path.length = visible + 1;
+    const point = path.at(-1) ?? goal;
+    const scale = 100 / Math.max(stride, distance(player, point));
+    return {
+      type: 'move',
+      dx: Math.round((point.x - player.x) * scale),
+      dz: Math.round((point.z - player.z) * scale)
+    };
+  }
+}

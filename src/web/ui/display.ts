@@ -1,0 +1,271 @@
+import type { Action, Outcome, Player, Point, State, Terrain } from '../../core/types.ts';
+import { rules } from '../../core/world.ts';
+import type { WorldScene } from '../scene.ts';
+import { Cartography } from './cartography.ts';
+import { colors, directions, distance, items, meters, navigate, type Route } from './navigation.ts';
+
+const formatter = new Intl.ListFormat('en-GB');
+
+export function element<T extends HTMLElement = HTMLElement>(id: string): T {
+  const result = document.getElementById(id);
+  if (!result) throw new Error('Missing interface element ' + id);
+  return result as T;
+}
+
+function label(id: string, content: string) {
+  const node = element(id);
+  if (node.textContent !== content) node.textContent = content;
+}
+
+function icon(name: string) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS(svg.namespaceURI, 'use');
+  use.setAttribute('href', '#' + name);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(use);
+  return svg;
+}
+
+class Locator {
+  private tags = new Map<string, HTMLElement>();
+  private seen = new Set<string>();
+  private panels: DOMRect[] = [];
+
+  constructor() {
+    // Read layout only on resize. Position labels with transforms between resizes.
+    const nodes = Array.from(document.querySelectorAll('.left, .right, #health'));
+    const observer = new ResizeObserver(() => {
+      this.panels = nodes.map(node => node.getBoundingClientRect());
+    });
+    for (const node of [...nodes, document.body]) observer.observe(node);
+  }
+
+  draw(scene: WorldScene, state: State, me: Player, terrain: Terrain, route: Route) {
+    this.seen.clear();
+    const head = scene.project(me, 2.25);
+    const foot = scene.project(me, 0);
+    const placed: Array<{ x: number; y: number; width: number }> = [];
+    const marker = (point: Point, height: number, id: string, symbol: string, text: string) => {
+      const pos = scene.project(point, height);
+      if (!pos.visible || pos.y < 48 || pos.y > innerHeight - 95) return;
+      // Keep the third-person avatar and neighboring name tags readable.
+      const width = 22 + text.length * 3.7;
+      const x = Math.min(innerWidth - width, Math.max(width, pos.x));
+      let y = pos.y;
+      if (Math.abs(x - head.x) < innerHeight * .092 + width && y > head.y && y < foot.y + 26) {
+        if (!id.startsWith('p:')) return;
+        y = head.y;
+      }
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const hit = placed.find(p => Math.abs(y - p.y) < 32 && Math.abs(x - p.x) < width + p.width);
+        if (!hit) break;
+        if (attempt === 2) return;
+        y = hit.y - 32;
+      }
+      if (y < 50 || this.panels.some(rect =>
+        y > rect.top && y - 34 < rect.bottom && x + width > rect.left && x - width < rect.right)) return;
+      placed.push({ x, y, width });
+      this.seen.add(id);
+      let tag = this.tags.get(id);
+      if (!tag) {
+        tag = document.createElement('div');
+        tag.className = 'marker ' + (id.startsWith('p:') ? 'nameTag' : 'pin');
+        tag.append(icon(symbol), document.createElement('span'));
+        element('markers').append(tag);
+        this.tags.set(id, tag);
+      }
+      if (tag.lastElementChild!.textContent !== text) tag.lastElementChild!.textContent = text;
+      tag.style.translate = Math.round(x) + 'px ' + Math.round(y) + 'px';
+    };
+    for (const p of state.players) {
+      if (p.id !== me.id && distance(p, me) <= 25_000) {
+        marker(p, 2.25, 'p:' + p.id, p.kind === 'agent' ? 'robot' : 'people', p.name);
+      }
+    }
+    if (route.missing.length === 0 || distance(terrain.shelter, me) < 14_000) {
+      marker(terrain.shelter, 2.75, 'home', 'shelter', 'Shelter · ' + meters(me, terrain.shelter));
+    }
+    for (const supply of route.markers) {
+      if (distance(supply, me) <= 16_000 || supply === route.point) {
+        marker(supply, .92, supply.id, supply.item, meters(me, supply));
+      }
+    }
+    for (const [id, tag] of this.tags) {
+      if (!this.seen.has(id)) {
+        tag.remove();
+        this.tags.delete(id);
+      }
+    }
+  }
+}
+
+const failures: Record<string, string> = {
+  stale: 'World updated. Try again.',
+  unknown: 'Outcome unknown · check your pack',
+  unavailable: 'Already collected',
+  out_of_range: 'Move closer',
+  full_health: 'Health is full',
+  rate_limit: 'Wait a moment',
+  pack_full: 'Pack full',
+  incomplete_pack: 'Collect all three supplies',
+  missing_supply: 'Slot empty',
+  blocked: 'Path blocked'
+};
+
+export class Display {
+  guide = element<HTMLDialogElement>('guide');
+  private markers = new Locator();
+  private map = new Cartography();
+  private slots = new Map<string, HTMLButtonElement>();
+  private previous?: Player;
+  private tick = -1;
+  private route?: Route;
+  private timer?: number;
+  private rosterKey = '';
+
+  constructor(use: (action: Action) => void) {
+    element('help').onclick = () => this.open('controls');
+    element('players').onclick = () => this.open('roster');
+    element('map').onclick = () => this.open('valley');
+    element('resume').onclick = () => this.guide.close();
+    this.guide.onclick = event => {
+      if (event.target === this.guide) this.guide.close();
+    };
+    for (const tab of this.guide.querySelectorAll<HTMLButtonElement>('button[data-panel]')) {
+      tab.onclick = () => this.open(tab.dataset.panel!);
+    }
+    element('interact').onclick = () => this.interact(use);
+    label('socket', (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play');
+    for (const [i, item] of items.entries()) {
+      const slot = document.createElement('button');
+      const key = document.createElement('b');
+      key.textContent = String(i + 1);
+      const count = document.createElement('strong');
+      count.textContent = '0';
+      slot.append(key, icon(item), count);
+      slot.title = 'Use ' + item + ' · +' + rules.recovery[item] + ' health (' + key.textContent + ')';
+      slot.onclick = () => use({ type: 'use', item });
+      this.slots.set(item, slot);
+      element('inventory').append(slot);
+    }
+    for (const key of ['water', 'food', 'medkit', 'shelter'] as const) {
+      const entry = document.createElement('span');
+      const swatch = icon(key);
+      swatch.style.color = colors[key];
+      entry.append(swatch, key);
+      element('legend').append(entry);
+    }
+  }
+
+  private open(id: string) {
+    for (const tab of this.guide.querySelectorAll<HTMLButtonElement>('button[data-panel]')) {
+      element(tab.dataset.panel!).hidden = tab.dataset.panel !== id;
+      tab.setAttribute('aria-pressed', String(tab.dataset.panel === id));
+    }
+    if (!this.guide.open) this.guide.showModal();
+    this.guide.scrollTop = 0;
+  }
+
+  toggle(map = false) {
+    if (this.guide.open && (!map || !element('valley').hidden)) this.guide.close();
+    else this.open(map ? 'valley' : 'controls');
+  }
+
+  interact(use: (action: Action) => void) {
+    if (this.route?.interact) use(this.route.interact);
+    else if (this.route && this.previous) this.notify(directions(this.route, this.previous));
+  }
+
+  notify(message: string) {
+    window.clearTimeout(this.timer);
+    label('notice', message);
+    this.timer = window.setTimeout(() => label('notice', ''), 2200);
+  }
+
+  result(result: Outcome, action: Action, state: State | null) {
+    if (action.type === 'move') return;
+    if (result.status !== 'applied') {
+      this.notify(failures[result.status] ?? 'Action rejected');
+    } else if (action.type === 'deliver') {
+      this.notify('Supply run complete!');
+    } else if (action.type === 'take') {
+      const item = state?.loot.find(l => l.id === action.target)?.item;
+      this.notify('Collected ' + (item ?? 'supplies'));
+    } else {
+      this.notify('Used ' + action.item);
+    }
+  }
+
+  network(status: string, detail: string) {
+    const offline = status === 'offline';
+    const ready = status === 'online';
+    document.body.classList.toggle('connected', ready);
+    element('connection').hidden = ready;
+    element('rejoin').hidden = !offline;
+    if (!ready) {
+      label('count', offline ? 'Offline' : 'Joining');
+      label('network', offline ? 'Connection lost' : status === 'verifying' ? 'Checking world state…' : 'Joining Pinefall Valley…');
+      label('detail', detail);
+    }
+  }
+
+  private players(state: State, me: Player) {
+    label('count', state.players.length + ' online');
+    element('players').setAttribute('aria-label', 'Players online, ' + state.players.length);
+    // Keep the list stable while someone is reading it or scrolling it.
+    const key = JSON.stringify(state.players.map(p => [p.id, p.name, p.runs, p.kind]));
+    if (key === this.rosterKey) return;
+    this.rosterKey = key;
+    element('names').replaceChildren(...state.players.map(p => {
+      const row = document.createElement('li');
+      const runs = document.createElement('b');
+      runs.textContent = String(p.runs);
+      row.append(icon(p.kind === 'agent' ? 'robot' : 'people'),
+        p.name + (p.id === me.id ? ' (you)' : p.kind === 'agent' ? ' (agent)' : ''), runs);
+      return row;
+    }));
+  }
+
+  private refresh(state: State, me: Player, route: Route) {
+    const prev = this.previous?.id === me.id ? this.previous : undefined;
+    if (prev && me.deaths > prev.deaths) this.notify('Respawned · pack lost');
+    else if (prev && me.health <= 20 && prev.health > 20) this.notify('Low health · use a supply');
+    if (prev?.health !== me.health) {
+      label('hp', String(me.health));
+      element('health').setAttribute('aria-valuenow', String(me.health));
+      element('fill').style.width = me.health + '%';
+    }
+    for (const item of items) {
+      const slot = this.slots.get(item)!;
+      const quantity = me.pack[item];
+      if (quantity === prev?.pack[item]) continue;
+      slot.lastElementChild!.textContent = String(quantity);
+      slot.setAttribute('aria-label', slot.title + ', ' + quantity + ' in backpack');
+      slot.classList.toggle('filled', quantity > 0);
+    }
+    const progress = 3 - route.missing.length;
+    label('progress', progress + ' / 3');
+    const needed = route.missing.map(item => item === 'medkit' ? 'a medkit' : item);
+    label('objective', progress === 3 ? 'Return to the shelter.' :
+      'Find ' + formatter.format(needed) + '.');
+    document.querySelectorAll('.segments i').forEach((node, i) => node.classList.toggle('filled', i < progress));
+    const interact = element('interact');
+    interact.hidden = !route.interact;
+    if (interact.lastElementChild!.textContent !== route.prompt) interact.lastElementChild!.textContent = route.prompt;
+    label('destination', directions(route, me));
+    this.players(state, me);
+    this.previous = me;
+  }
+
+  draw(scene: WorldScene, state: State, me: Player, terrain: Terrain, yaw: number, latency: number) {
+    if (state.tick !== this.tick || !this.route || me.id !== this.previous?.id) {
+      this.tick = state.tick;
+      this.route = navigate(state, me, terrain);
+      this.refresh(state, me, this.route);
+      label('identity', me.name + ' · ' + me.runs + (me.runs === 1 ? ' run' : ' runs') +
+        (latency > 0 ? ' · ' + Math.round(latency) + ' ms' : ''));
+    }
+    this.map.update(state, me, terrain, yaw, this.route, this.guide.open && !element('valley').hidden);
+    this.markers.draw(scene, state, me, terrain, this.route);
+  }
+}

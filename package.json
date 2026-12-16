@@ -1,19 +1,35 @@
 {
-  "name": "agentworld-foundation",
-  "version": "0.0.0",
+  "name": "agentworld",
+  "version": "0.1.0",
   "private": true,
-  "description": "Offline checks for the agentWorld specification and protocol examples",
+  "description": "3D survival multiplayer for agents and humans",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.10.0"
   },
   "scripts": {
-    "test": "node --test scripts/*.test.mjs",
-    "check": "npm test && git diff --check",
-    "validate": "node scripts/validate.mjs"
+    "test": "node --test scripts/*.test.mjs test/*.test.ts",
+    "check": "tsc --noEmit && npm test && npm run build && git diff --check",
+    "validate": "node scripts/validate.mjs",
+    "build": "esbuild src/web/main.ts --bundle --format=esm --target=es2022 --minify --outfile=dist/game.js",
+    "start": "node src/server/start.ts",
+    "bot": "node src/bots/run.ts",
+    "test:live": "node --test scripts/cluster.test.ts"
   },
   "devDependencies": {
-    "ajv": "8.20.0"
+    "@types/node": "24.19.5",
+    "@types/three": "0.187.0",
+    "@types/ws": "8.18.2",
+    "ajv": "8.20.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@eplightning/nats-server": "2.14.0",
+    "@nats-io/jetstream": "3.5.0",
+    "@nats-io/transport-node": "3.5.0",
+    "three": "0.187.0",
+    "ws": "8.23.3"
+  }
 }

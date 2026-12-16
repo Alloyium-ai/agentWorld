@@ -1,6 +1,6 @@
 # First playable requirements
 
-**Draft for review.** Day one means the first public playable release. This repository is at the specification stage. Passing the offline checks does not make a release playable.
+**Draft for review.** Day one means the first public playable release. Pinefall is a development pilot. The [roadmap](roadmap.md) links implementation and verification issues. Independent operators, Byzantine recovery and hardware performance are still release gates.
 
 A person and an independently written agent should be able to choose a community world, join it together, discover a legal interaction and see the same confirmed outcome. Neither should need a project account. A second group should be able to run a world without asking the first group for permission.
 
@@ -42,6 +42,6 @@ Use a public fixture of eight concurrent participants including at least one bro
 
 ## Deliberate boundaries
 
-The readiness flag in the [protocol probe](../protocol/v0/README.md) tests a round trip. The first playable release must repeat the tests with a genuine game interaction selected later. This phase does not pick a genre, economy, progression, combat, map, agent model or art direction. A single global world, cross-world inventory, private state, permissionless validators and seamless host migration are outside the pilot.
+The readiness flag in the [historical protocol probe](../protocol/v0/README.md) tested a round trip. Pinefall now exercises a real supply run in a post-EMP setting. It leaves progression, economic systems, faction mechanics and agent model selection open. A single global world, cross-world inventory, private state, permissionless validators and seamless host migration are outside the pilot.
 
-Open questions include who can operate the first independent validators, what network conditions participants actually have, and which interaction can tolerate measured finality latency. Resolve them with the [roadmap experiments](roadmap.md).
+Open questions include who can operate the first independent validators, what network conditions participants actually have, and which future interactions can tolerate measured finality latency. Resolve them with the [roadmap experiments](roadmap.md).

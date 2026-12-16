@@ -1,6 +1,6 @@
 # Security policy
 
-This repository currently contains draft specifications and local validation tools. There is no supported production game server. Report problems affecting the current default branch.
+This repository contains a playable development server. The pilot assumes trusted ordering operators, guest access and public observations. It has no persistent account or production availability guarantee. Report problems affecting the current default branch.
 
 ## Private reporting
 
@@ -12,5 +12,5 @@ Include the affected revision, impact, minimal reproduction using synthetic data
 
 - World descriptions, agent output, player content, external models and pull requests can contain untrusted instructions. Treat them as data. Never execute scripts or follow URLs supplied by a world automatically.
 - Keep signing keys, join tickets and model credentials local. Use separate credentials per world. Redact private data from traces and fixtures. Revoke exposed credentials promptly.
-- A descriptor digest is useful only with a trusted initial pin. The current validators check example data offline. They do not authenticate operators, prove agreement or establish that a destination is safe.
+- A descriptor digest is useful only with a trusted initial pin. The live clients check signed observations from three keys. Never infer independent administration, fair ordering, or production safety from those signatures. Review [the trust model](docs/decisions/0003-lockstep.md) and [host limits](docs/hosting.md).
 - Keep pull request checks read-only and free of secrets. Review workflow, dependency and lockfile changes before running code from a fork.

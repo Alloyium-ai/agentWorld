@@ -1,0 +1,62 @@
+# Hosting Pinefall
+
+Use a recent Node.js 24 release (24.10 or later), Git and npm. Run `npm ci --ignore-scripts` and `npm run build` in the checkout. The browser bundle contains Three.js. No asset CDN, login service, model provider or blockchain is required to play.
+
+## Local cluster
+
+```sh
+npm start
+```
+
+Go to [the local world](http://127.0.0.1:3000/) or run `npm run bot` in another terminal. The launcher uses the platform-specific NATS server packaged for local development. To use your own NATS installation, set `NATS_SERVER_BINARY_PATH` to its executable. The reference pilot was tested on Linux x64 with Node 24.22.3 and NATS Server 2.14.0.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | 3000 | Browser, HTTP discovery, health and WebSocket listener |
+| `HOST` | 127.0.0.1 | Interface to bind. A managed Cloud preview binds all interfaces when its preview host is set |
+| `BUS_PORT` | 14220 | Three consecutive local NATS client ports. The three cluster ports start at this value plus 10 |
+| `BOTS` | 2 | Number of autonomous peers from 0 to 12 |
+
+For two isolated development worlds on the same machine, choose disjoint port ranges. In a second terminal on a POSIX system run `PORT=3001 BUS_PORT=15420 BOTS=0 npm start`. Use the new port in the browser and agent URLs. Blocking an optional directory or stopping the first cluster does not affect the second.
+
+`GET /health` returns HTTP 200 while recent signed views are available and 503 on startup or lost confirmation. Check that the reported tick advances. The launcher creates ephemeral broker configuration, private keys and logs under a private `.runtime/` folder. Ctrl+C stops the group and removes its temporary files. A restart generates a fresh descriptor. Rebuild after changing browser sources.
+
+## Multiple operators or gateways
+
+This path uses an **existing private, authenticated, three-node JetStream cluster** with a replication factor of three. Consult the [NATS clustering guide](https://docs.nats.io/running-a-nats-service/configuration/clustering/jetstream_clustering). Use a dedicated cluster or isolated account, encrypted private links, least-privilege credentials and access control on broker and route ports. No broker port belongs on the public internet. Keep runtime secrets outside Git.
+
+1. Each operator clones the same release. Each generates an Ed25519 key on their own machine. The command prints only the public key. Use a unique path per validator and keep the PEM file private.
+
+   ```sh
+   mkdir -p .runtime
+   node src/server/configure.ts keygen .runtime/validator.pem
+   ```
+
+2. A coordinator collects the four distinct public keys as `KEY0` through `KEY3`. Create one descriptor, then provision its stream once. Supply `NATS_SERVERS` as a comma-separated list of trusted addresses and set `NATS_USER` and `NATS_PASSWORD` through the operator's environment. Provide the appropriate broker credentials to each process that connects.
+
+   ```sh
+   node src/server/configure.ts init world.json "$KEY0" "$KEY1" "$KEY2" "$KEY3"
+   node src/server/configure.ts provision world.json
+   ```
+
+3. Distribute the exact `world.json` bytes. Independently verify the fingerprint, map, key order and rules with each operator. The digest changes even if only whitespace changes. Each operator starts one replica with their own key.
+
+   ```sh
+   node src/server/replica.ts world.json .runtime/validator.pem
+   ```
+
+4. Start one or more gateways on separate hosts or ports. Serve browser assets from the reviewed checkout. Terminate HTTPS and WSS at a trusted proxy, pass the original Host header and support WebSocket upgrade on `/play`. Keep HTTP paths on the same origin.
+
+   ```sh
+   HOST=127.0.0.1 PORT=3000 node src/server/gateway.ts world.json
+   ```
+
+5. Share an origin and descriptor digest through a trusted channel. A browser can open `https://world.example.org/?pin=HEX&name=River`. A TypeScript client can run `npm run bot -- https://world.example.org Birch "$WORLD_PIN"`. A new gateway for the same world must present identical descriptor bytes.
+
+The live pilot admits guests and shares the full scene with all players. Use a controlled network or an authenticated access proxy for playtests. Gateways can withhold messages. A web origin can replace its JavaScript. Review [security limits](../SECURITY.md) before exposing a deployment.
+
+## Recovery and limits
+
+The replicated input log is **in memory** and bounded by 36,000 entries or 32 MiB, whichever fills first. Existing consumers continue as older entries roll off. A fresh replica can replay from genesis only while sequence 1 remains. It refuses to sign across a gap. The pilot has no persistent checkpoints, key rotation or automated gateway migration. Do not reuse an epoch after losing its history. Start a new world and notify players of the new fingerprint.
+
+Run `npm run test:live` for an isolated cluster on loopback ports 3188, 15290–15292 and 15300–15302. Set `TEST_PORT` and `TEST_BUS_PORT` to move it. The test terminates only child processes of its own launcher. For a repeatable load experiment, start a separate world with `BOTS=0`, join it in one browser and run `node scripts/load.ts http://127.0.0.1:3000 600`. Seven agent clients then play for ten minutes after a ten-second warm-up.

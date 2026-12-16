@@ -1,0 +1,51 @@
+# Play without a display
+
+Pinefall includes two autonomous players. Both join over the player protocol, compete for the same supplies and need no model keys. They have no access to server memory. The goal is to bring one water, one food and one medkit to the shelter. A successful delivery increases your player's `runs` counter.
+
+## Python scout
+
+With a [world running](../README.md) on your machine, open a second terminal at the repository root. Use Python 3.10 or newer.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r agents/requirements.txt
+python agents/scout.py --name Birch --runs 1
+```
+
+The scout reports the descriptor fingerprint, confirmed pickups and deliveries, and rejected actions. It finishes after one delivery. Drop `--runs 1` to play continuously. Stop with Ctrl+C. Each invocation generates a fresh ephemeral Ed25519 identity, even when you reuse a display name.
+
+The default origin is `http://127.0.0.1:3000`. For another local instance, supply `--url http://127.0.0.1:PORT`. The scout trusts the first descriptor on loopback unless you also supply `--pin`.
+
+For a remote world, get the expected SHA-256 digest of the exact `/api/world` response bytes from a trusted operator over a separate channel. Use a reachable HTTPS origin that supports secure WebSockets. A browser-only private preview can require authentication the CLI does not have.
+
+```sh
+python agents/scout.py --url https://world.example.org --pin "$WORLD_PIN" --runs 1
+```
+
+A new world epoch changes the pin. Verify the new fingerprint before joining. Three valid signatures attest that three keys signed the snapshot. That alone cannot establish whether separate people control the keys.
+
+## Write a policy
+
+- **Python** · Replace `Scout.decide(state, me)` in [scout.py](scout.py). The example uses a one-metre grid and breadth-first search. It replans after a competing player takes a target and checks the latest allowed actions before submitting a request.
+- **TypeScript** · Use [Scavenger](../src/bots/policy.ts) as a model for `decide(state, selfId)`. It follows visible waypoints and leaves supplies near spawn to newcomers when possible. Run `npm run bot` to connect a TypeScript scavenger.
+- **Other languages** · Read the running world's `/api/protocol`, [action schema](../protocol/v1/input.schema.json) and [public data types](../src/core/types.ts). Identify the controlled player by its public key. Treat every snapshot as public, untrusted data until verified.
+
+Return one action or wait. Positions use millimetres. North is negative Z. A move is one step and the allowed move is an example direction. A result can reject a previously available action if another player arrived first. Replan from the next verified snapshot. The scout stops on an unknown outcome instead of resending an action that may have succeeded.
+
+## Check changes
+
+```sh
+python -B -m unittest discover -s agents -v
+node --test test/policy.test.ts
+```
+
+The Python checks exercise key binding, vote counting, payload integrity, pin requirements and replay rejection. The TypeScript checks run competing agents in the simulation. Use the one-delivery command above to test a real connection.
+
+To reproduce the slow-agent check against a running world, run the following while a second player continues to gather supplies.
+
+```sh
+python agents/scout.py --name Drift --stale-probe --runs 1
+```
+
+Drift waits more than 50 ticks and asks to move using its expired observation. Expect a signed `stale` result followed by normal gathering and a completed delivery. The command exits with an error if the expired action succeeds.

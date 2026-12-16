@@ -1,4 +1,4 @@
-name: Foundation
+name: Pinefall checks
 on:
   push:
     branches: [main]
@@ -21,3 +21,6 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run check
+      - run: npm run test:live
+      - run: python3 -m venv .venv && .venv/bin/python -m pip install -r agents/requirements.txt
+      - run: .venv/bin/python -B -m unittest discover -s agents -v

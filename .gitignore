@@ -9,3 +9,7 @@ coverage/
 *.pem
 .DS_Store
 Thumbs.db
+
+.runtime/
+__pycache__/
+.venv/

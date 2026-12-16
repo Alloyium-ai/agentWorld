@@ -1,6 +1,6 @@
 # System boundaries
 
-**Proposed architecture.** Only the schemas, examples and offline checks exist. These are dependency boundaries for future work.
+**Pinefall pilot.** Read [the live ordering decision](decisions/0003-lockstep.md) for the implemented version. Simulation, transport, policies and the 3D client are separate modules. Persistence is planned.
 
 ```mermaid
 flowchart LR
@@ -13,10 +13,10 @@ flowchart LR
   Order --> Core["Deterministic simulation"]
   Core --> View["Outcomes and observations"]
   View --> Edge
-  Core --> Log["Checkpoints and replay"]
+  Core -.-> Log["Offline replay tests"]
 ```
 
-A hosted sandbox runs the world components in one operator's process. A quorum world runs a replicated core, uses consensus for ordering and binds outcomes to proofs that clients verify. Directory availability is irrelevant once the client has a pinned descriptor.
+The [live protocol](../protocol/v1/README.md) uses a replicated core with three Raft ordering nodes, four signers and one or more gateways. The pilot verifies the resulting snapshot. An optional directory has no role in ordering. The release proposal for Byzantine ordering remains open.
 
 ## Responsibility by module
 
@@ -29,11 +29,11 @@ A hosted sandbox runs the world components in one operator's process. A quorum w
 | Agent client | Local policy, perception, decisions, deadlines and credentials | Browser, GPU and host internals |
 | Human client | Three.js scene, input mapping, interpolation, accessible status | Authority to change shared state locally |
 
-Create these code packages when there is something to build. A renderer-only change must leave recorded agent transcripts valid. A client in another language gets the same protocol information as a first-party client.
+A renderer-only change must leave recorded agent transcripts valid. A client in another language gets the same protocol information as a first-party client.
 
 ## Simulation contract
 
-Treat one step as `step(rules, previousState, tick, orderedInputs) → { state, outcomes }`. Derive observations using `observe(state, playerId)`. All state needed for replay belongs in a versioned genesis record, checkpoint or ordered input. Encode joins, leaves, timeouts and permission changes explicitly. Never mutate state from a transport callback.
+The core implements `step(previousState, inputs) → { state, results }`. A [referee](../src/server/referee.ts) validates admission, calls this function and adds each player’s available actions using `allowed(state, id)`. All state needed for replay belongs in a versioned genesis record, checkpoint or ordered input. Encode joins, leaves, timeouts and permission changes explicitly. Never mutate state from a transport callback.
 
 - Use fixed logical ticks. Give each input an unambiguous position in one agreed batch. Resolve ties by that order. Never sort by client timestamps, thread scheduling or object iteration order.
 - Start with bounded integer coordinates in millimetres, right-handed axes, +Y up and forward along −Z. A renderer converts to metres at the boundary. Define rounding and overflow before introducing motion.
@@ -45,10 +45,11 @@ Treat one step as `step(rules, previousState, tick, orderedInputs) → { state, 
 
 A simulation may advance at 10 Hz while a human display interpolates at a higher rate and an agent deliberates for seconds. Observations carry logical ticks and permissible actions. Clients can discard superseded snapshots, wait for results and plan again. Slow readers get bounded queues and a resync or disconnect. They never pause unrelated sessions.
 
-For the proposed quorum profile, distinguish a local preview from a confirmed outcome. Never feed predictions back into the authoritative log. Reconnecting clients verify their last trusted checkpoint before acting. Until proof verification exists, the [hosted protocol](../protocol/v0/README.md) can exercise only the sandbox.
+The browser interpolates between verified states. It never submits predicted positions. A new connection gets a new key and starts from a full signed snapshot. Verified checkpoint recovery remains a release requirement. The [historical readiness probe](../protocol/v0/README.md) is offline only.
 
 ## Decisions
 
+- [0003 · Replicated lockstep pilot](decisions/0003-lockstep.md)
 - [0001 · Engine and rendering](decisions/0001-rendering.md)
 - [0002 · World trust and consensus](decisions/0002-world-trust.md)
 - [Release requirements](requirements.md) and [contributor roadmap](roadmap.md)

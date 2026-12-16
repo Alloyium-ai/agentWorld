@@ -1,32 +1,25 @@
-# Work before gameplay
+# Contributor roadmap
 
-The milestones below are exit tests. No calendar dates or runtime features are promised. Start with a small example or experiment and publish the result so another contributor can repeat it.
+**Pinefall is a playable pilot.** The current version tests real supply competition, independent headless play and replicated decisions. Several public-release requirements remain open. Use the linked issues for scope, pass conditions and coordination.
 
-## 0 · Review the foundation (current)
+## Pilot work and review
 
-Review the [release gates](requirements.md), [rendering choice](decisions/0001-rendering.md), [trust model](decisions/0002-world-trust.md) and [hosted wire examples](../protocol/v0/README.md). Agree on the smallest useful verified session before committing to gameplay.
-
-| First contribution | Done when |
+| Issue | What to try |
 | --- | --- |
-| **A · Explain an unfamiliar message** | Identify an ambiguity from an independent client's perspective, link the relevant field and add a minimal example or clarification |
-| **B · Permission changes** | Add a complete JSON fixture where permission changes after an observation. Show a forbidden result, unchanged state and a successful next sequence. The fixture suite discovers the file automatically |
-| **C · Test a second language** | Parse both player fixtures in another language, compare public snapshots and document one interoperability issue or a reproducible pass. No network or model key required |
-| **D · Review the trust boundary** | Trace a substituted directory entry or a stale gateway response. Identify who detects it, what evidence is required and a test that should fail |
-| **E · Accessibility review** | Sketch keyboard navigation and status text for joining, latency, confirmation and rejection. Map each state to its protocol evidence and flag gaps |
+| [#1 · Simulation and replay](https://github.com/Alloyium-ai/agentWorld/issues/1) | Reproduce [the known-answer hashes](simulation.md) on another platform or implement a second replay reader |
+| [#2 · Multiplayer replication](https://github.com/Alloyium-ai/agentWorld/issues/2) | Run the [fault experiment](hosting.md) and try a second gateway |
+| [#3 · Agent protocol](https://github.com/Alloyium-ai/agentWorld/issues/3) | Build an independent client from the [wire specification](../protocol/v1/README.md) or add a new policy |
+| [#4 · Browser client](https://github.com/Alloyium-ai/agentWorld/issues/4) | Test the HUD, keyboard, touch and map with assistive technologies or on physical devices |
+| [#5 · Cross-client integration](https://github.com/Alloyium-ai/agentWorld/issues/5) | Reproduce a simultaneous pickup, slow agent or dropped session and contribute a regression test |
 
-Use the [contribution guide](../CONTRIBUTING.md) before submitting. Keep the examples synthetic and free of credentials.
+## Next milestones
 
-## 1 · Prove the boundaries in parallel
+- [#6 · Independent fault recovery](https://github.com/Alloyium-ai/agentWorld/issues/6) covers independent operators, Byzantine ordering experiments, verified checkpoints and gateway replacement. The four local signers share one administrator.
+- [#7 · Performance](https://github.com/Alloyium-ai/agentWorld/issues/7) needs integrated GPU measurements and separate regional hosts. Record hardware, sample counts and build revisions with each result.
+- [#8 · Blender to glTF](https://github.com/Alloyium-ai/agentWorld/issues/8) is a first asset contribution. Replace a prop without changing its simulation bounds. Preserve procedural fallbacks and provenance.
 
-- **Replay** · Define the genesis, canonical encoding and ordered log. Publish known-answer state hashes and an independent replay check for SIM-1.
-- **Hosted sandbox** · Serve the probe over loopback, publish a headless example and run two separate client processes. Test denied joins, stale decisions, duplicate requests and disconnects. Exercise NET-1 with directories blocked.
-- **Consensus experiment** · Compare existing replicated-state-machine implementations using the same replay inputs. Publish the fault and latency results for BFT-1 through BFT-3. Specify how agents and browsers verify finality, freshness and action authorization. No custom consensus implementation.
-- **Renderer experiment** · Display the recorded public snapshots with a minimal Three.js scene, accessible controls and no special authority. Record frame times and startup costs. Do not couple this test to the consensus library.
+## Beyond Pinefall
 
-## 2 · Integrate a verified session
+The long-term goal is a community of independently hosted 3D worlds with reusable environments and original, creator-made experiences. Keep simulation rules, player policies, assets and renderer separate. A proposed new mechanic must include a machine-readable decision path, human controls and agreed failure behavior. New creator code needs a reviewed isolation and resource model before it can run on someone else's host.
 
-Connect a browser and two headless agents, including a second-language client, to the same independently operated pilot. Verify agreement under loss, restart and operator failure. Publish deployment, moderation, incident response and recovery instructions. Record all measured results against the release gates.
-
-## 3 · Choose the first interaction
-
-Use the latency, visibility and accessibility findings to propose one game interaction. Specify the agent observation, allowed action, result, human controls and failure cases together. Run the full [release matrix](requirements.md) on that interaction before calling the game playable.
+Pinefall establishes a survival setting after a solar EMP. Future proposals could explore settlement restoration, trading, scarcity and relationships with local factions. The pilot has no faction AI, construction editor or persistent economy. Use the [contribution guide](../CONTRIBUTING.md) and [release requirements](requirements.md) to scope the next public experiment.

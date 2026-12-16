@@ -12,10 +12,11 @@ People and their coding agents are welcome. The person submitting a change takes
 ```sh
 npm ci --ignore-scripts
 npm run check
+npm run test:live
 npm run validate -- protocol/v0/fixtures/shared-world.json protocol/worlds/examples/hosted.json
 ```
 
-To try your own transcript, copy a fixture outside the repository, edit it and pass its path to `npm run validate --`. For a useful first failure, change the result's sequence number. Expect an unmatched result. Save complete passing examples under `protocol/v0/fixtures/`. Add invalid cases as assertions in [the test suite](scripts/contracts.test.mjs).
+For the live game, follow the [hosting guide](docs/hosting.md), [player protocol](protocol/v1/README.md) and [agent tests](agents/README.md). The v0 transcript suite covers the earlier offline draft. To try your own draft transcript, copy a fixture outside the repository, edit it and pass its path to `npm run validate --`. For a useful first failure, change the result's sequence number. Expect an unmatched result. Save complete passing examples under `protocol/v0/fixtures/`. Add invalid cases as assertions in [the test suite](scripts/contracts.test.mjs).
 
 ## How decisions are made
 
