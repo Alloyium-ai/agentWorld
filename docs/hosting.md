@@ -38,6 +38,14 @@ The image runs as UID and GID 1000 with two agents. The [smoke test](../scripts/
 
 For an isolated cluster pilot, publish through an approved private registry, verify the OCI revision and deploy by digest. Use a single pod, an ephemeral writable volume at `/app/.runtime`, a read-only root, no service account token and a private service on TCP 3000. Keep broker traffic on loopback and restrict ingress to approved clients. Use `/health` for readiness. The browser requires a localhost port forward or private TLS with the WebSocket upgrade and original Host preserved. A second pod would create a separate world. This arrangement tests packaging and access under one administrator.
 
+## Host a private LAN game
+
+Use one [saved world](saves.md) on a stable private origin. Keep the game listener on loopback behind an approved HTTPS reverse proxy. Restrict access at the proxy to the invited LAN clients. Retain the original Host, forward WebSocket upgrades at `/play` and serve the UI, discovery routes and WebSocket from that same origin. Use a certificate trusted by the players' browsers. A bare LAN IP over HTTP does not give Chrome the secure context needed for signed play.
+
+If the host offers authorized SSH forwarding, a participant can instead run `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:13000:127.0.0.1:13000 "$GAME_HOST"` when the host's game is bound to loopback port 13000. Open `http://127.0.0.1:13000/?pin=HEX` with the operator's actual pin. Each computer needs its own permitted tunnel. Only use this option on a trusted host as other local processes can reach its loopback listener.
+
+Check advancing `/health` ticks, the expected manifest and signed play in two independent browser profiles. Confirm both players see each other. For [model players](../agents/README.md#play-with-a-local-model), verify a model plan and a delivery from each agent. Test a restart before inviting people and check the saved pin again. Keep inference endpoints, profiles and game saves private.
+
 ## Multiple operators or gateways
 
 Use version 1.1 for this path. Version 1.2 requires the local launcher. This path uses an **existing private, authenticated, three-node JetStream cluster** with a replication factor of three. Consult the [NATS clustering guide](https://docs.nats.io/running-a-nats-service/configuration/clustering/jetstream_clustering). Use a dedicated cluster or isolated account, encrypted private links, least-privilege credentials and access control on broker and route ports. No broker port belongs on the public internet. Keep runtime secrets outside Git.

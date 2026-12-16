@@ -16,6 +16,7 @@
     "test:saves": "node --test scripts/persistence.test.ts",
     "start": "node src/server/start.ts",
     "bot": "node src/bots/run.ts",
+    "bot:llm": "node src/bots/run.ts --llm",
     "test:live": "node --test scripts/cluster.test.ts"
   },
   "devDependencies": {
