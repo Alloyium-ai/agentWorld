@@ -1,6 +1,7 @@
-"""Measure a local, isolated Pinefall instance with a browser and seven live agents."""
+"""Measure a local, isolated agentWorld instance with a browser and seven live agents."""
 import argparse
 import json
+import statistics
 import shutil
 import subprocess
 from playwright.sync_api import expect, sync_playwright
@@ -90,6 +91,24 @@ def main():
         browser = playwright.chromium.launch(executable_path=shutil.which("chromium"), args=flags)
         print("Chromium", browser.version, "uncapped" if args.uncapped else "default", flush=True)
         page = browser.new_page(viewport={"width": 1280, "height": 720})
+        sizes = []
+        snapshot_sizes = []
+        counts = {"frame": 0, "delta": 0}
+        data = ""
+
+        def receive(payload):
+            nonlocal data
+            packet = json.loads(payload)
+            counts[packet["type"]] += 1
+            if packet["type"] == "frame":
+                data = packet["data"]
+            else:
+                data = "".join(op if isinstance(op, str) else data[op[0]:op[0]+op[1]] for op in packet["patch"])
+            full = {"type": "frame", "data": data, "signatures": packet["signatures"]}
+            sizes.append(len(payload.encode()))
+            snapshot_sizes.append(len(json.dumps(full, separators=(",", ":")).encode()))
+
+        page.on("websocket", lambda socket: socket.on("framereceived", receive))
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.add_init_script(INSTRUMENT)
@@ -101,8 +120,18 @@ def main():
         try:
             expect(page.locator("#count")).to_have_text("8 online", timeout=15000)
             page.wait_for_timeout(10000)
+            sizes.clear()
+            snapshot_sizes.clear()
             for name in ("still", "run", "turn"):
                 phase(page, name, args.seconds)
+            if sizes:
+                print("Stream", counts, "wire / equivalent full bytes", sum(sizes), sum(snapshot_sizes),
+                      "median full bytes", statistics.median(snapshot_sizes))
+                tools = page.context.new_cdp_session(page)
+                tools.send("HeapProfiler.collectGarbage")
+                memory = tools.send("Runtime.getHeapUsage")
+                print("Median WS message bytes", statistics.median(sizes),
+                      "JS heap bytes", memory["usedSize"], "backing storage bytes", memory.get("backingStorageSize"))
             if process.wait(timeout=15) or errors:
                 raise RuntimeError(f"Load test failed, browser errors {errors}")
         finally:

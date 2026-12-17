@@ -1,3 +1,9 @@
+import { expand, type Patch } from './delta.ts';
+import { canonical } from '../core/canonical.ts';
+import { coinfall } from '../core/coinfall.ts';
+import { civic } from '../core/civic.ts';
+import { lounge, venueRules } from '../core/lounge.ts';
+import { archipelago } from '../core/islands.ts';
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
 
 export interface Descriptor {
@@ -16,8 +22,9 @@ export const profileMessage = (manifest: string, session: string, tick: number) 
 export type Intent = (Input & { profile?: ProfileProof }) | { type: 'ping'; id: string };
 export type Request = { manifest: string; tick: number; input: Intent };
 export type Envelope = { data: string; signature: string };
-export type Observation = Step & { saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
+export type Observation = Step & { venueDigest?: string; coinfallDigest?: string; civicDigest?: string; saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
 export type Vote = { index: number; signature: string };
+export type Delta = { type: 'delta'; base: number; tick: number; patch: Patch; signatures: Vote[] };
 export type Frame = { type: 'frame'; data: string; signatures: Vote[] };
 
 export const encode = (text: string) => new TextEncoder().encode(text);
@@ -62,7 +69,11 @@ export class FrameVerifier {
   readonly descriptor: Descriptor;
   readonly manifest: string;
   #keys: CryptoKey[];
+  #venue?: string;
+  #city?: string;
+  #civic?: string;
   #tick = -1;
+  #data = '';
 
   private constructor(descriptor: Descriptor, manifest: string, keys: CryptoKey[]) {
     this.descriptor = descriptor;
@@ -76,7 +87,8 @@ export class FrameVerifier {
     if (pin !== undefined && manifest !== pin) throw Error('World fingerprint changed');
     const d: Descriptor = JSON.parse(text);
     if (d.profile !== 'lockstep' || !['1.1', '1.2'].includes(d.version) || d.tickHz !== 10 ||
-        d.terrain.radius !== 50_000 || d.terrain.obstacles.length > 512 ||
+        (d.world === 'tidelands' ? JSON.stringify(d.terrain) !== JSON.stringify(archipelago)
+          : d.terrain.radius !== 50_000 || !!d.terrain.layout) || d.terrain.obstacles.length > 512 ||
         d.validators.length !== 4 || new Set(d.validators).size !== 4) {
       throw Error('Unsupported world');
     }
@@ -85,10 +97,22 @@ export class FrameVerifier {
       if (raw.length !== 32 || base64(raw.buffer) !== key) throw Error('Invalid validator key');
       return crypto.subtle.importKey('raw', raw, 'Ed25519', false, ['verify']);
     }));
-    return new FrameVerifier(d, manifest, keys);
+    const verifier = new FrameVerifier(d, manifest, keys);
+    if (d.terrain.layout) {
+      verifier.#venue = await fingerprint(canonical(venueRules));
+      verifier.#city = await fingerprint(canonical(coinfall));
+      verifier.#civic = await fingerprint(canonical(civic));
+    }
+    return verifier;
   }
 
-  async verify(frame: Frame): Promise<Observation | null> {
+  async verify(packet: Frame | Delta): Promise<Observation | null> {
+    if (packet.type === 'delta' && (!this.#data || packet.base !== this.#tick || packet.tick <= packet.base)) {
+      throw Error('Missing delta base. Reconnect for a fresh snapshot.');
+    }
+    const frame: Frame = packet.type === 'delta'
+      ? { type: 'frame', data: expand(this.#data, packet.patch), signatures: packet.signatures }
+      : packet;
     if (frame.type !== 'frame' || frame.data.length > 131072 || frame.signatures.length > 4) {
       throw Error('Invalid frame');
     }
@@ -104,7 +128,25 @@ export class FrameVerifier {
     if (this.descriptor.version === '1.2' && !/^[0-9a-f]{64}$/.test(obs.saveDigest ?? '')) {
       throw Error('Missing checkpoint digest');
     }
+    if (!!obs.state.forest !== !!this.descriptor.terrain.layout) throw Error('Map mismatch');
+    if (obs.civicDigest !== undefined && (obs.civicDigest !== this.#civic || !obs.coinfallDigest) ||
+        !obs.civicDigest && (obs.state.gardens || Object.values(obs.allowed).some(list=>list.some(a=>a.type==='rebuild')))) {
+      throw Error('Unsupported civic rules');
+    }
+    // Old Tidelands saves and frames have no indoor extension.
+    if (obs.venueDigest !== undefined && obs.venueDigest !== this.#venue ||
+        obs.coinfallDigest !== undefined && obs.coinfallDigest !== this.#city ||
+        obs.state.players.some(p => {
+          if (p.survey && !obs.coinfallDigest) return true;
+          if (!p.room) return false;
+          if (p.room.id === coinfall.id) return !obs.coinfallDigest;
+          return !obs.venueDigest || p.room.id !== lounge.id;
+        })) {
+      throw Error('Unsupported venue');
+    }
+    if (packet.type === 'delta' && packet.tick !== obs.state.tick) throw Error('Wrong delta tick');
     if (obs.state.tick <= this.#tick) return null;
+    this.#data = frame.data;
     this.#tick = obs.state.tick;
     return obs;
   }

@@ -85,6 +85,14 @@
           },
           "required": ["item"]
         },
+        {
+          "properties": { "type": { "const": "visit" }, "destination": { "enum": ["kai-v1", "coinfall-v1", "street"] } },
+          "required": ["destination"]
+        },
+        {
+          "properties": { "type": { "const": "rebuild" }, "site": { "enum": ["nw", "ne", "se", "sw"] } },
+          "required": ["site"]
+        },
         { "properties": { "type": { "const": "deliver" } } }
       ],
       "unevaluatedProperties": false

@@ -6,9 +6,10 @@ import type { Terrain } from '../../core/types.ts';
 import { Batch, seeded } from './geometry.ts';
 import { pine } from './settlement.ts';
 
-export function sky() {
+export function sky(twilight = false) {
   const material = new ShaderMaterial({
     side: BackSide, depthWrite: false,
+    defines: twilight ? { TWILIGHT: 1 } : {},
     vertexShader: `
       varying vec3 direction;
       void main() {
@@ -19,12 +20,23 @@ export function sky() {
       varying vec3 direction;
       void main() {
         vec3 ray = normalize(direction);
+        #ifdef TWILIGHT
+        vec3 color = mix(vec3(.61,.145,.26), vec3(.014,.010,.075), smoothstep(-.04,.47,ray.y));
+        vec2 grid = ray.xz / max(.05, ray.y) * 18.;
+        float star = fract(sin(dot(floor(grid), vec2(18.41,43.78))) * 4981.);
+        float edge = length(fract(grid)-.5);
+        color += smoothstep(.958,1.,star) * (1.-smoothstep(0.,.17,edge)) * smoothstep(.14,.5,ray.y);
+        float moon = length(ray - normalize(vec3(-.52, .32, 1.)));
+        color += vec3(.47,.39,.15) * exp(-moon*10.);
+        color = mix(color, vec3(1.,.87,.58), 1.-smoothstep(.055,.058,moon));
+        #else
         float altitude = smoothstep(0., .46, ray.y);
         vec3 morning = mix(vec3(1., .773, .446), vec3(.324, .708, .782), smoothstep(.0, .21, ray.y));
         vec3 color = mix(morning, vec3(.093, .363, .693), altitude);
         float sun = length(ray - normalize(vec3(.438, .188, -1.)));
         color += vec3(.77, .399, .114) * exp(-sun * 6.);
         color = mix(color, vec3(1., .98, .766), 1. - smoothstep(.042, .044, sun));
+        #endif
         gl_FragColor = vec4(color, 1.);
         #include <colorspace_fragment>
       }`
@@ -34,16 +46,17 @@ export function sky() {
   return dome;
 }
 
-export function horizon(compact = false) {
+export function horizon(compact = false, islands = false) {
   const rng = seeded(584);
   const rocks = new Batch();
   for (let i = 0; i < 48; i += compact ? 2 : 1) {
     const a = Math.PI * 2 * i / 48;
-    const x = 180 * Math.sin(a), z = 180 * Math.cos(a);
+    const x = islands ? 68 + 258 * Math.sin(a) : 180 * Math.sin(a);
+    const z = islands ? -68 + 258 * Math.cos(a) : 180 * Math.cos(a);
     const h = 16 + rng() * 33;
     rocks.column(i % 3 ? 0x86a6b3 : 0x8098b3, x, h * .36, z, 54, h * 1.28, 0, 7, 0, 0, a);
     if (h > 34) rocks.column(0xffefd4, x, h * .852, z, 13, h * .31, 0, 7, 0, 0, a);
-    if (!compact || i % 4 === 0) rocks.rock(0x6f8c95, .652 * x, -4, .652 * z, 24, 12 + rng() * 14, 29, a);
+    if (!islands && (!compact || i % 4 === 0)) rocks.rock(0x6f8c95, .652 * x, -4, .652 * z, 24, 12 + rng() * 14, 29, a);
   }
   const mountains = rocks.mesh();
   mountains.material.fog = false;

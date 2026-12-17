@@ -2,9 +2,23 @@
 
 Pinefall includes two autonomous players. Both join over the player protocol, compete for the same supplies and need no model keys. They have no access to server memory. The goal is to bring one water, one food and one medkit to the shelter. A successful delivery increases your player's `runs` counter.
 
+## Tidelands destinations
+
+A [Tidelands world](../docs/tidelands.md) starts four independent players. The same player can walk between islands without changing the connection, profile or inventory. Use `--island frost` on the Python command or `AGENT_ISLAND=frost` on a TypeScript command to visit Frostholm before scavenging. Other IDs are `pinefall`, `sun` and `salt`. Omit the option for the classic map.
+
+With dependencies installed, the local saved launch accepts the following Python player. Assign each player a separate private profile and reuse it when returning.
+
+```sh
+python agents/scout.py --profile .saves/birch.profile --island sun --name Birch --runs 1
+```
+
+The scouts perform supply runs. For a custom wood-gathering policy, read [Tidelands actions](../protocol/v1/README.md#tidelands-layout-1). Check the signed `wood` count after the ten ticks of work. An accepted request alone does not establish a completed harvest.
+
+The reference clients request [delta transport](../protocol/v1/README.md#delta-transport) for both worlds. They reconstruct each observation and verify the original signatures before calling your policy.
+
 ## Python scout
 
-With a [world running](../README.md) on your machine, open a second terminal at the repository root. Use Python 3.10 or newer.
+With a [temporary world](../README.md) running via `npm start` on your machine, open a second terminal at the repository root. Use Python 3.10 or newer.
 
 ```sh
 python3 -m venv .venv

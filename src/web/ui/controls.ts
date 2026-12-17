@@ -30,6 +30,7 @@ export class Controls {
     window.addEventListener('keydown', event => this.keydown(event));
     window.addEventListener('keyup', event => this.pressed.delete(event.code));
     window.addEventListener('blur', () => this.reset());
+    this.display.casino.dialog.addEventListener('focusin', () => this.reset());
     this.display.guide.addEventListener('focusin', () => this.reset());
     document.addEventListener('visibilitychange', () => this.reset());
   }
@@ -56,7 +57,7 @@ export class Controls {
   // a busy tick, but never replay on the far side of a roll.
   request = (action: Action) => {
     const player = this.self;
-    if (!player || this.connection.status !== 'online' || this.display.guide.open) return;
+    if (!player || this.connection.status !== 'online' || this.display.guide.open || this.display.casino.dialog.open) return;
     if (player.rollTicks > 1 || this.maneuver === 'roll') return;
     if (this.pending && this.pending.action.type !== 'move') return;
     if (action.type === 'jump' || action.type === 'roll') {
@@ -116,7 +117,7 @@ export class Controls {
   }
 
   update(dt: number) {
-    if (this.display.guide.open || this.connection.status !== 'online') return;
+    if (this.display.casino.dialog.open || this.display.guide.open || this.connection.status !== 'online') return;
     this.turn((Number(this.pressed.has('ArrowRight')) - Number(this.pressed.has('ArrowLeft'))) * 2.4 * dt,
       (Number(this.pressed.has('ArrowDown')) - Number(this.pressed.has('ArrowUp'))) * 1.5 * dt);
     const player = this.self;
@@ -139,6 +140,7 @@ export class Controls {
   }
 
   private keydown(event: KeyboardEvent) {
+    if (this.display.casino.dialog.open) return;
     if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select'))) return;
@@ -157,7 +159,10 @@ export class Controls {
       if (move) this.request(move);
     }
     if (code === 'Space') this.jump(event.shiftKey || this.shift ? 'extreme' : 'normal');
+    if (code === 'KeyX' && this.self?.room) this.request({ type: 'visit', destination: 'street' });
+    if (code === 'KeyC' && this.self?.wood !== undefined && !this.self.room) this.request({ type:'visit', destination:'coinfall-v1' });
     if (code === 'KeyR') this.roll();
+    if (code === 'KeyB' && this.self?.room?.id==='coinfall-v1') this.display.rebuild(this.request);
     if (code === 'KeyE') this.display.interact(this.request);
     if (/^Digit[123]$/.test(code)) this.request({ type: 'use', item: items[Number(code.slice(-1)) - 1] });
   }

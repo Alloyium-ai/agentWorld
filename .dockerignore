@@ -8,5 +8,8 @@
 !protocol/v1/input-1.2.schema.json
 !public/
 !public/**
+!scripts/
+!scripts/build.ts
+!scripts/prop.ts
 !src/
 !src/**

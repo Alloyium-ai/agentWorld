@@ -9,6 +9,8 @@ const cream = 0xffedbd;
 const rust = 0xba4727;
 const glass = 0x254958;
 const signs: Record<string, string[]> = {
+  pmfun: ['11110 10001 11111 10001 10001','10001 11011 10000 10001 11001',
+    '11110 10101 11110 10001 10101','10000 10001 10000 10001 10011','10000 10001 10000 01110 10001'],
   market: ['10001 01110 11110 10001 11111 11111', '11011 10001 10001 10010 10000 00100',
     '10101 11111 11110 11100 11110 00100', '10001 10001 10010 10010 10000 00100',
     '10001 10001 10001 10001 11111 00100'],
@@ -61,7 +63,7 @@ function structure(m: Batch, obstacle: Obstacle) {
     for (let i = -11; i <= 11; i++) {
       m.box(i % 2 ? rust : cream, i * stripe, 2.899, z + .499, stripe, .129, 1.22, 0, 0, .28);
     }
-    m.box(rust, 0, 4.088, z, w * .728, 1.396, .289);
+    m.box(obstacle.id === 'pmfun' ? 0x382461 : rust, 0, 4.088, z, w * .728, 1.396, .289);
     m.box(0x823323, 0, 3.393, z, w * .755, .144, .426);
     m.box(cream, 0, 4.777, z, w * .755, .126, .426);
     const label = signs[obstacle.id] ?? signs.market;
@@ -171,13 +173,66 @@ export function pine(m: Batch, x: number, z: number, h: number, rng: Random, dis
   }
 }
 
-export function landmark(obstacle: Obstacle, rng: Random) {
+function lighthouse(m: Batch) {
+  for (let i = 0; i < 5; i++) {
+    const r = 2.25 - .17 * i;
+    m.column(i % 2 ? 0xc94b32 : 0xffefc8, 0, i * 2.38 + 1.19, 0, r, 2.38, (r-.17)/r, 12);
+    m.box(glass, 0, i * 2.38 + 1.3, r - .08, .45, .86, .17);
+  }
+  m.column(shadow, 0, 12, 0, 2.04, .38, 1, 12);
+  m.column(0xffbf59, 0, 13.23, 0, 1.2, 2.15, 1, 10);
+  for (let j = 0; j < 10; j++) {
+    const a = j * Math.PI / 5;
+    m.box(shadow, Math.sin(a)*1.2, 13.23, Math.cos(a)*1.2, .12, 2.15, .12);
+  }
+  m.column(0xb13724, 0, 14.83, 0, 1.86, 1.24, .1, 10);
+  m.box(shadow, 0, 15.6, 0, .15, 1.6, .15);
+  m.box(0xff6335, .68, 16, 0, 1.36, .63, .09);
+}
+
+function windmill(m: Batch) {
+  m.column(0xe7c389, 0, 4.45, 0, 2.3, 8.9, .72, 8);
+  m.column(0x9e402c, 0, 9.7, 0, 2.2, 1.7, 0, 8);
+  m.box(timber, 0, 1.25, 2.12, 1.2, 2.5, .2);
+  for (let j = 0; j < 4; j++) {
+    const a = .58 + j * Math.PI / 2;
+    m.box(timber, 2.74*Math.cos(a), 8+2.74*Math.sin(a), 2, 5.48,.19,.18,a);
+    m.box(cream, 3.57*Math.cos(a), 8+3.57*Math.sin(a), 1.85, 3.93,.88,.09,a);
+    for (let k = 2; k < 6; k++) m.box(rust, k*Math.cos(a),8+k*Math.sin(a),1.93,.09,.9,.13,a);
+  }
+  m.rock(rust,0,8,2.1,.55,.55,.54);
+}
+
+export function landmark(obstacle: Obstacle, rng: Random, climate = 'forest') {
   const m = new Batch();
   switch (obstacle.kind) {
-    case 'store': case 'cabin': structure(m, obstacle); break;
+    case 'store': case 'cabin': structure(m, climate === 'forest' && obstacle.id === 'market' ? { ...obstacle, id: 'pmfun' } : obstacle); break;
     case 'truck': truck(m, obstacle); break;
-    case 'tower': case 'tank': tower(m, obstacle.kind === 'tank'); break;
-    case 'pine': pine(m, 0, 0, 6.0 + rng() * 3.2, rng); break;
+    case 'tower':
+      if (climate === 'marsh') lighthouse(m);
+      else if (climate === 'prairie') windmill(m);
+      else tower(m, false);
+      break;
+    case 'tank': tower(m, true); break;
+    case 'pine': {
+      const h = 6.0 + rng() * 3.2;
+      if (climate === 'forest' || climate === 'highland') {
+        pine(m, 0, 0, h, rng);
+        if (climate === 'highland') {
+          m.column(0xfaffff, 0, .83*h, 0, .153*h, .36*h, 0, 7);
+          m.column(0xcddfe7, 0, .615*h, 0, .2*h, .28*h, 0, 7);
+        }
+      } else {
+        const dry = climate === 'prairie';
+        m.column(0x654334, 0, .28*h, 0, .39, h*.56, .64, 7);
+        for (const side of [-1, 1]) {
+          m.beam(0x754732, [0,h*.32,0],[side*1.5,h*.52,0],.26);
+          m.rock(dry ? 0xdf852e : 0x21735a,side*1.25,h*.55,0,1.86,1.24,1.65,rng());
+        }
+        m.rock(dry ? 0xffbf4a : 0x54a453,0,h*.73,0,2.2,1.68,2.3,rng());
+      }
+      break;
+    }
     case 'rock':
       m.column(0x787767, 0, motion.platforms.rock / 2000, 0, 1.28,
         motion.platforms.rock / 1000, .88, 7, 0, 0, rng());

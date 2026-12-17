@@ -76,7 +76,7 @@ export class PlayerClient {
     this.#verifier = verifier;
     this.terrain = verifier.descriptor.terrain;
     this.status = 'verifying';
-    const url = new URL('/play', this.#base);
+    const url = new URL('/play?stream=delta1', this.#base);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = this.#socket = new WebSocket(url);
     let joinedAt = -1;

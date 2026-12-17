@@ -4,6 +4,7 @@ import schema from '../../protocol/v1/input.schema.json' with { type: 'json' };
 import savedSchema from '../../protocol/v1/input-1.2.schema.json' with { type: 'json' };
 import { profileMessage, type Envelope, type Observation, type Request } from '../net/protocol.ts';
 import type { Input, Player, State } from '../core/types.ts';
+import { civicDigest, coinfallDigest, venueDigest } from '../core/replay.ts';
 import { allowed, genesis, rules, step } from '../core/world.ts';
 
 const valid = new Ajv2020({ strict: true }).compile<Request>(schema);
@@ -56,14 +57,16 @@ export const checkpointDigest = (raw: string) => createHash('sha256').update(raw
 // Session rules are deterministic. Leases use committed ticks, never a machine's wall clock.
 export class Referee {
   #manifest: string;
-  #state = genesis();
+  #state: State;
   #sessions = new Map<string, { seen: number; seq: number; owner?: string }>();
   #retired = new Map<string, number>();
   #offline = new Map<string, Player>();
   #bootTick = -1;
   readonly saved: boolean;
 
-  constructor(manifest: string, saved = false, checkpoint?: Checkpoint) {
+  constructor(manifest: string, saved = false, checkpoint?: Checkpoint, islands = false) {
+    this.#state = genesis(islands);
+    if (checkpoint && Boolean(checkpoint.state.forest) !== islands) throw Error('Wrong checkpoint map');
     this.#manifest = manifest;
     this.saved = saved;
     if (!checkpoint) return;
@@ -77,7 +80,9 @@ export class Referee {
     for (const player of checkpoint.state.players) {
       const owner = owners.get(player.id);
       if (!owner || this.#offline.has(owner)) throw Error('Invalid checkpoint ownership');
-      this.#offline.set(owner, player);
+      const restored = { ...player };
+      delete restored.harvesting;
+      this.#offline.set(owner, restored);
     }
     if (this.#offline.size !== checkpoint.offline.length + checkpoint.active.length ||
         this.#offline.size > profileLimit) throw Error('Invalid profile count');
@@ -101,7 +106,11 @@ export class Referee {
     const resumes = new Map<string, Player>();
     const depart = (id: string) => {
       const owner = this.#sessions.get(id)?.owner;
-      if (owner) this.#offline.set(owner, this.#state.players.find(p => p.id === id)!);
+      if (owner) {
+        const player = { ...this.#state.players.find(p => p.id === id)! };
+        delete player.harvesting;
+        this.#offline.set(owner, player);
+      }
       this.#sessions.delete(id);
       this.#retired.set(id, this.tick);
       inputs.push({ type: 'leave', id });
@@ -160,6 +169,6 @@ export class Referee {
       if (previous) Object.assign(player, previous, { id: player.id, name: player.name, kind: player.kind });
     }
     const hints = next.state.players.map(p => [p.id, allowed(next.state, p.id)]);
-    return { manifest: this.#manifest, ...next, allowed: Object.fromEntries(hints) };
+    return { manifest: this.#manifest, ...next, ...(next.state.forest && { venueDigest, coinfallDigest, civicDigest }), allowed: Object.fromEntries(hints) };
   }
 }

@@ -11,6 +11,9 @@ import { Identity, type Envelope, type Frame, type Observation } from '../src/ne
 import { fileProfile } from '../src/bots/profile.ts';
 import { attest, checkpointDigest, lease, readIntent, Referee } from '../src/server/referee.ts';
 import { initialize, SavedWorld } from '../src/server/saves.ts';
+import { archipelago, layout } from '../src/core/islands.ts';
+import { Builder } from '../src/bots/policy.ts';
+import type { Action } from '../src/core/types.ts';
 import { allowed, rules } from '../src/core/world.ts';
 
 const world = 'a'.repeat(64);
@@ -84,6 +87,44 @@ test('leave, same-name stranger, lease expiry and takeover preserve exactly one 
   const resumed = ref.apply([await enter(fourth)]).state.players[0];
   assert.equal(resumed.pack.water, 1);
   assert.ok(resumed.health < 100);
+});
+
+test('a saved island restores the same forest clock and raw wood exactly once', async t => {
+  const dir = temp(t);
+  const manifest = await initialize(dir, 'tidelands');
+  const save = await SavedWorld.open(dir);
+  const [owner, player, next] = await Promise.all([Identity.create(), Identity.create(), Identity.create()]);
+  const ref = new Referee(manifest, true, undefined, true);
+  ref.apply([await admission(player, owner, 0, manifest)]);
+  const act = async (action: Action) => {
+    const tick = ref.tick;
+    const envelope = await player.sign({ manifest, tick, input: {
+      type: 'act', id: player.id, seq: tick, observedTick: tick, action
+    } });
+    assert.equal(ref.apply([envelope]).results[0].status, 'applied');
+    return envelope;
+  };
+  for (let n = 0; n < 16; n++) await act({ type: 'move', dx: -100, dz: 0 });
+  for (let n = 0; n < 6; n++) await act({ type: 'move', dx: 0, dz: -100 });
+  const target = 'log-pine0';
+  const harvest = await act({ type: 'take', target });
+  for (let n = 1; n < layout.harvest.workTicks; n++) ref.apply([]);
+  const obs = ref.apply([harvest]);
+  assert.equal(obs.state.players[0].wood, layout.harvest.yield);
+  assert.equal(obs.state.forest![target], ref.tick + layout.harvest.regrowTicks);
+  const raw = ref.checkpoint()!;
+  save.commit(certify(dir, obs, raw), raw);
+  save.close();
+
+  const restored = await SavedWorld.open(dir);
+  assert.throws(() => new Referee(manifest, true, restored.initial), /Wrong checkpoint map/);
+  const copy = new Referee(manifest, true, restored.initial, true);
+  restored.close();
+  copy.apply([]);
+  const view = copy.apply([await admission(next, owner, copy.tick, manifest), harvest]);
+  assert.deepEqual(view.state.players, [{ ...obs.state.players[0], id: next.id }]);
+  assert.deepEqual(view.state.forest, obs.state.forest);
+  assert.equal(view.allowed[next.id].some(a => a.type === 'take' && a.target === target), false);
 });
 
 test('recover from just the signed checkpoint, preserving loot and rejecting pre-boot commands', async t => {
@@ -242,4 +283,65 @@ test('measure synchronous commit cost for a two-player world', async t => {
   const restored = await SavedWorld.open(dir);
   assert.equal(restored.initial?.state.tick, ref.tick);
   restored.close();
+});
+
+test('an earned greenhouse survives a certified restart and is visible to a new player',async t=>{
+  const dir=temp(t),manifest=await initialize(dir,'tidelands');
+  const [owner,first,visitor]=await Promise.all([Identity.create(),Identity.create(),Identity.create()]);
+  const ref=new Referee(manifest,true,undefined,true), builder=new Builder(archipelago);
+  let obs=ref.apply([await admission(first,owner,0,manifest)]);
+  while (!obs.state.gardens && ref.tick<135) {
+    const tick=ref.tick, action=builder.decide(obs.state,first.id);
+    obs=ref.apply(action ? [await first.sign({manifest,tick,input:{
+      type:'act',id:first.id,seq:tick,observedTick:tick,action
+    }})] : []);
+  }
+  assert.ok(obs.state.gardens?.sw);
+  const save=await SavedWorld.open(dir),raw=ref.checkpoint()!;
+  save.commit(certify(dir,obs,raw),raw);
+  save.close();
+  const restored=await SavedWorld.open(dir);
+  const copy=new Referee(manifest,true,restored.initial,true);
+  restored.close();
+  copy.apply([]);
+  const fresh=copy.apply([await admission(visitor,visitor,copy.tick,manifest)]);
+  assert.equal(fresh.state.players[0].id,visitor.id);
+  assert.deepEqual(fresh.state.gardens,obs.state.gardens);
+});
+
+for (const destination of ['kai-v1','coinfall-v1'] as const) test('restart restores the visit, pack and return location for '+destination, async t => {
+  const dir = temp(t);
+  const manifest = await initialize(dir, 'tidelands');
+  const [owner, first, second] = await Promise.all([Identity.create(),Identity.create(),Identity.create()]);
+  const command = async (ref: Referee, player: Identity, action: Action) => {
+    const tick = ref.tick;
+    const message = await player.sign({manifest, tick, input:{
+      type:'act', id:player.id, seq:tick, observedTick:tick, action
+    }});
+    const obs=ref.apply([message]);
+    assert.equal(obs.results[0].status,'applied');
+    return obs;
+  };
+  const ref = new Referee(manifest,true,undefined,true);
+  ref.apply([await admission(first,owner,0,manifest)]);
+  for (let i=0;i<32;i++) await command(ref,first,{type:'move',dx:i<16?0:-100,dz:i<16?-100:0});
+  await command(ref,first,{type:'visit',destination});
+  if (destination==='coinfall-v1') {
+    for (let i=0;i<22;i++) await command(ref,first,{type:'move',dx:0,dz:-100});
+  }
+  const inside = await command(ref,first,{type:'move',dx:100,dz:0});
+  const save = await SavedWorld.open(dir);
+  const raw = ref.checkpoint()!;
+  save.commit(certify(dir,inside,raw),raw);
+  save.close();
+  const restored = await SavedWorld.open(dir);
+  const copy = new Referee(manifest,true,restored.initial,true);
+  restored.close();
+  copy.apply([]);
+  const joined = copy.apply([await admission(second,owner,copy.tick,manifest)]);
+  assert.deepEqual(joined.state.players,[{ ...inside.state.players[0],id:second.id }]);
+  const street = (await command(copy,second,{type:'visit',destination:'street'})).state.players[0];
+  assert.deepEqual([street.x,street.z,street.room],[-8800,-8800,undefined]);
+  assert.deepEqual(street.pack,inside.state.players[0].pack);
+  if (destination==='coinfall-v1') assert.deepEqual(street.survey,['btc']);
 });

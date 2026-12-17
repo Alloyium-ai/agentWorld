@@ -7,7 +7,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from scout import Session, encode, file_profile, load_world, offered
+from scout import Scout, Session, encode, file_profile, load_world, offered
+
+
+class CrossingTests(unittest.TestCase):
+    def test_rounded_waypoints_stay_clear_of_bridge_edges(self):
+        islands = [{"id": str(z), "x": 0, "z": z, "half": 4000, "shelter": {"x": -4000, "z": z}}
+                   for z in (-8000, 8000)]
+        bridge = {"x": 0, "z": 0, "width": 6000, "depth": 8000}
+        scout = Scout({"radius": 12000, "reach": 2600, "obstacles": [], "shelter": islands[0]["shelter"],
+                       "layout": {"islands": islands, "bridges": [bridge]}})
+        path = scout.path((-3002, 4449), (-4000, -8000))
+        self.assertTrue(path)
+        self.assertTrue(all(abs(x) <= 2000 for x, z in path if abs(z) <= 4000))
 
 
 class SignedSessionTests(unittest.TestCase):
@@ -57,6 +69,23 @@ class SignedSessionTests(unittest.TestCase):
         self.assertIsNotNone(self.session.read(self.frame((0, 2, 3))))
         self.assertIsNone(self.session.read(self.frame()))
         self.assertIsNone(self.session.read(self.frame(tick=17)))
+
+    def test_signed_delta_needs_exact_base_and_valid_signature(self):
+        previous = json.loads(self.frame())
+        packet = json.loads(self.frame(tick=24))
+        offset = previous["data"].index("23")
+        delta = {"type": "delta", "base": 23, "tick": 24, "signatures": packet["signatures"],
+                 "patch": [[0, offset], "24", [offset + 2, len(previous["data"]) - offset - 2]]}
+        with self.assertRaisesRegex(ValueError, "base"):
+            self.session.read(json.dumps(delta))
+        self.session.read(json.dumps(previous))
+        with self.assertRaisesRegex(ValueError, "range"):
+            self.session.read(json.dumps({**delta, "patch": [[-1, 20]]}))
+        with self.assertRaisesRegex(ValueError, "signatures"):
+            self.session.read(json.dumps({**delta, "patch": delta["patch"] + [" "]}))
+        self.assertEqual(self.session.read(json.dumps(delta))["state"]["tick"], 24)
+        with self.assertRaisesRegex(ValueError, "base"):
+            self.session.read(json.dumps(delta))
 
     def test_wrong_manifest_or_modified_payload(self):
         with self.assertRaisesRegex(ValueError, "different world"):

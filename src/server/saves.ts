@@ -2,7 +2,7 @@ import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { accessSync, constants, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { rulesDigest } from '../core/replay.ts';
+import { islandDigest, rulesDigest } from '../core/replay.ts';
 import { FrameVerifier, type Frame, type Observation } from '../net/protocol.ts';
 import { describe } from './cluster.ts';
 import { createValidator } from './configure.ts';
@@ -10,11 +10,11 @@ import { checkpointDigest, Referee, type Checkpoint } from './referee.ts';
 
 const file = (dir: string) => resolve(dir, 'checkpoint.sqlite');
 
-export async function initialize(dir: string) {
+export async function initialize(dir: string, world = 'pinefall') {
   mkdirSync(dirname(resolve(dir)), { recursive: true, mode: 0o700 });
   mkdirSync(dir, { mode: 0o700 }); // Never initialize over an existing save.
   const validators = Array.from({ length: 4 }, (_, i) => createValidator(resolve(dir, i + '.pem')));
-  const text = JSON.stringify({ ...describe(validators), version: '1.2' });
+  const text = JSON.stringify({ ...describe(validators, world), version: '1.2' });
   const { manifest } = await FrameVerifier.open(text);
   writeFileSync(resolve(dir, 'world.json'), text, { mode: 0o600, flag: 'wx' });
   const db = new DatabaseSync(file(dir));
@@ -63,7 +63,7 @@ export class SavedWorld {
     const text = readFileSync(resolve(dir, 'world.json'), 'utf8');
     const verifier = await FrameVerifier.open(text);
     const { descriptor, manifest } = verifier;
-    if (descriptor.version !== '1.2' || descriptor.rulesDigest !== rulesDigest) throw Error('Incompatible saved world');
+    if (descriptor.version !== '1.2' || descriptor.rulesDigest !== (descriptor.world === 'tidelands' ? islandDigest : rulesDigest)) throw Error('Incompatible saved world');
     descriptor.validators.forEach((id, i) => {
       const key = createPrivateKey(readFileSync(resolve(dir, i + '.pem')));
       const pub = createPublicKey(key).export({ format: 'der', type: 'spki' });
@@ -90,7 +90,7 @@ export class SavedWorld {
         const obs = await verifier.verify(JSON.parse(row.proof));
         if (!obs || obs.state.tick !== row.tick || obs.state.tick <= 0) throw Error('Checkpoint tick mismatch');
         initial = validate(obs, row.snapshot, manifest);
-        new Referee(manifest, true, initial); // Check ownership before spawning the cluster.
+        new Referee(manifest, true, initial, descriptor.world === 'tidelands'); // Check ownership before spawning the cluster.
       }
       // SQLite may silently fall back to a read-only connection. Exercise the
       // write path under the same exclusive lock before starting any children.

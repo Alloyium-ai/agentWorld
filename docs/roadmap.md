@@ -18,7 +18,11 @@
 
 - [#6 · Independent fault recovery](https://github.com/Alloyium-ai/agentWorld/issues/6) covers independent operators, Byzantine ordering experiments, verified checkpoints and gateway replacement. The four local signers share one administrator.
 - [#7 · Performance](https://github.com/Alloyium-ai/agentWorld/issues/7) needs integrated GPU measurements and separate regional hosts. Record hardware, sample counts and build revisions with each result.
-- [#8 · Blender to glTF](https://github.com/Alloyium-ai/agentWorld/issues/8) is a first asset contribution. Replace a prop without changing its simulation bounds. Preserve procedural fallbacks and provenance.
+- [#8 · Blender to glTF](https://github.com/Alloyium-ai/agentWorld/issues/8) has a [working example and contribution guide](assets.md). Try replacing another prop, keeping its simulation bounds, procedural fallback and provenance.
+
+## Island playtest
+
+[Run Tidelands and read the measurements](tidelands.md) for [#14](https://github.com/Alloyium-ai/agentWorld/issues/14) and issues #15–18. The playtest covers region boundaries, four climates, bridge navigation, proposed settlement footprints and wood collection. Remaining work includes bounded network updates and larger population tests. [#19](https://github.com/Alloyium-ai/agentWorld/issues/19) can use the plot fixtures and raw wood for building placement.
 
 ## Beyond Pinefall
 

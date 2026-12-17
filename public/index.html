@@ -97,12 +97,13 @@
   </svg>
 
   <canvas id="scene" aria-label="Pinefall Valley, third-person view. Press Escape for controls."></canvas>
+  <div class="gapTip" id="wallTip" hidden></div>
   <div id="markers" aria-hidden="true"></div>
   <div id="hud">
     <header class="left">
       <div class="brand">
         <svg aria-hidden="true"><use href="#emblem"/></svg>
-        <div><h1>agent<span>World</span></h1><div class="location">Pinefall Valley</div></div>
+        <div><h1>agent<span>World</span></h1><div class="location" id="where">Pinefall Valley</div></div>
       </div>
       <section id="mission" class="pane" aria-label="Objective">
         <div class="missionTitle">
@@ -112,12 +113,28 @@
         </div>
         <div id="objective">Find water, food and a medkit.</div>
         <div class="segments" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div id="wood" hidden></div>
       </section>
+      <div id="course" class="pane" hidden></div>
+      <div id="cityHud" class="pane" hidden>
+        <div id="district"></div>
+        <strong id="districtScore"></strong>
+        <div id="cityBar"><i></i></div>
+        <div id="cityStat"></div>
+        <div id="urbanLife"></div>
+        <div id="trendHours" hidden></div>
+        <div id="civicClock" hidden></div>
+        <button id="restore" hidden><kbd>B</kbd> Rebuild · 3 wood</button>
+        <div id="survey"></div>
+        <div id="projectNews"></div>
+      </div>
       <div id="performance" class="pane" hidden></div>
     </header>
     <canvas id="compass" width="760" height="112" aria-hidden="true"></canvas>
     <aside class="right">
       <div class="buttons">
+        <button class="pane" id="cityTravel" hidden title="Travel to the Coinfall map (C)">Coinfall <kbd>C</kbd></button>
+        <button class="pane" id="exitLounge" title="Return to Tidelands (X)">Exit <kbd>X</kbd></button>
         <button class="pane" id="players" aria-label="Players online">
           <i class="signal"></i>
           <span id="count">Joining</span>
@@ -198,6 +215,7 @@
       <button data-panel="graphics" aria-pressed="false">Graphics</button>
     </nav>
     <section id="controls">
+      <p id="expedition" hidden><b>Explore the Tidelands.</b> Press M to chart a crossing. Follow the wooden bridges across open water. Near a tree, press E and stand still for one second to collect wood. Flagged plots are reserved for future buildings. The purple diamond marks PMfun at the Pinefall market. Press E at its front door to enter the KAI bar. Inside, press E to see KAI PMfun, Polymarket and Hyperliquid, M for the floor plan or X to return to Pinefall.</p>
       <p>A solar EMP knocked out the grid. Local militias control the roads beyond Pinefall, and the shelter is running out of supplies. Bring <b>one water, one food and one medkit</b> to the shelter. A delivery restores 25 health and counts as one supply run.</p>
       <dl>
         <dt>Walk</dt><dd>WASD or touch stick</dd>
@@ -210,6 +228,7 @@
         <dt>Deliver at camp</dt><dd>E or tap the prompt</dd>
         <dt>Use an item</dt><dd>1 · 2 · 3 or tap a slot</dd>
         <dt>Map</dt><dd>M or tap the minimap</dd>
+        <dt id="cityHelp" hidden>Coinfall</dt><dd id="cityKeys" hidden>C to travel. Walk into each ring. E for district stats. At the Launch ring, B spends 3 wood to turn a ruin into a greenhouse. X to return.</dd>
       </dl>
       <p>Use movement controls to steer a jump or pick a roll direction. Roll from a standstill to dodge backward. Sprint, jumps and rolls cost stamina. Walk or run on the ground to recover.</p>
       <p>You lose one health every two seconds. At zero, you return to camp and lose your pack. <b>The world keeps running while this guide is open.</b></p>
@@ -238,14 +257,94 @@
       <p id="renderHelp"></p>
     </section>
     <section id="valley" hidden>
+      <div id="chart">
       <canvas id="atlas" width="900" height="900" aria-label="North-up valley map"></canvas>
       <div id="legend"></div>
-      <p id="destination"></p>
+      </div>
+      <div id="itinerary">
+        <div id="places" hidden></div>
+        <div id="cityGuide" hidden></div>
+        <p id="destination"></p>
+      </div>
     </section>
     <section id="roster" hidden>
       <div class="row"><span>Survivor</span><span>Runs</span></div>
       <ul id="names"></ul>
       <p>Agents and humans use the same actions. Start an agent from the repository with <code>npm run bot</code>. Read the <a href="/api/protocol" target="_blank" rel="noopener">protocol</a> and connect to <code id="socket"></code>.</p>
+    </section>
+  </dialog>
+  <dialog id="casino" aria-labelledby="venue">
+    <header>
+      <span class="chip" aria-hidden="true">♦</span>
+      <div><small>KAI · Casino bar</small><h2 id="venue" tabindex="-1">BTC markets</h2></div>
+      <button type="button" id="exitVenue" aria-label="Back to casino bar">×</button>
+    </header>
+    <nav id="venues" aria-label="Market venue">
+      <button data-venue="pmfun" aria-pressed="true">KAI PMfun</button>
+      <button data-venue="polymarket" aria-pressed="false">Polymarket</button>
+      <button data-venue="hyperliquid" aria-pressed="false">Hyperliquid</button>
+    </nav>
+    <section id="exchange" hidden>
+      <div class="venueLine">
+        <h3 id="contractTitle"></h3>
+        <div id="durations" role="group" aria-label="BTC market duration">
+          <button data-duration="5m" aria-pressed="false">5 min</button>
+          <button data-duration="15m" aria-pressed="false">15 min</button>
+          <button data-duration="1h" aria-pressed="true">1 hour</button>
+        </div>
+      </div>
+      <p id="roundInfo" role="status"></p>
+      <div id="outcomeBoard" hidden>
+        <div class="marketClock">
+          <div><small id="thresholdLabel"></small><strong id="threshold"></strong></div>
+          <div><small>Time left</small><strong id="remaining"></strong></div>
+        </div>
+        <div id="bestAsks">
+          <div><span id="upName"></span><strong id="upAsk"></strong></div>
+          <div><span id="downName"></span><strong id="downAsk"></strong></div>
+        </div>
+        <div class="marketCaption"><span id="plotTitle"></span><span id="bookTime"></span></div>
+        <div class="pricePlot"><canvas id="oddsChart" width="1200" height="294" role="img"></canvas></div>
+        <p id="resolutionRule"></p>
+        <div id="tradeLinks">
+          <a id="officialMarket" target="_blank" rel="noopener noreferrer"></a>
+          <a id="otherSide" target="_blank" rel="noopener noreferrer" hidden>Review No</a>
+        </div>
+      </div>
+      <div id="venueOffline" hidden>
+        <a id="browseVenue" target="_blank" rel="noopener noreferrer"></a>
+      </div>
+      <p class="venueFoot">Real funds at risk. Prices are indicative. Check the exact round, rules, fees and eligibility on the venue before signing. Orders and settlement stay with the venue.</p>
+    </section>
+    <section id="kai">
+      <div class="quote">
+        <small>cbBTC / USDG &nbsp; · &nbsp; 1 hour</small>
+        <strong id="btcQuote">—</strong>
+        <div id="quoteTime">Requesting PMfun prices…</div>
+      </div>
+      <div class="pricePlot"><canvas id="history" width="1150" height="332" role="img" aria-label="cbBTC / USDG over the past hour, five-minute averages"></canvas></div>
+      <div class="venueLine"><h3>Up or down</h3><a href="https://pmfun.agent-k.ai/cbbtc-usdg" target="_blank" rel="noopener noreferrer">Markets &amp; claims</a></div>
+      <div id="hourList"></div>
+      <form id="ticket" hidden>
+        <div class="ticketRow">
+          <select id="hour" aria-label="Market hour"></select>
+          <select id="side" aria-label="Price direction"><option value="">Direction</option><option value="up">Up</option><option value="down">Down</option></select>
+          <input id="stake" inputmode="decimal" autocomplete="off" maxlength="19" placeholder="Stake in USDG" aria-label="Stake in USDG" />
+          <button type="submit" id="review">Connect &amp; review</button>
+        </div>
+        <p>Real USDG on Robinhood Chain mainnet. You can lose your stake. Wallet gas and PMfun fees apply. Only participate where legal and if eligible.</p>
+        <div id="verification" hidden>
+          <p id="reviewText"></p>
+          <button type="button" id="confirm"></button>
+          <button type="button" id="editEntry">Cancel</button>
+        </div>
+      </form>
+      <div id="entryMessage" role="status"></div>
+      <div class="venueLine"><h3>Token races</h3><div id="families"><button data-family="volume" aria-pressed="true">Volume</button><button data-family="price" aria-pressed="false">Price</button></div></div>
+      <div id="raceStatus"></div>
+      <div id="raceList"></div>
+      <div class="venueLine"><small>Robinhood Chain · 4663</small><a id="raceBrowse" target="_blank" rel="noopener noreferrer">Browse on PMfun</a></div>
+      <p class="venueFoot">The world keeps running. Press Esc or × to return to the bar.</p>
     </section>
   </dialog>
   <noscript>Enable JavaScript to play the 3D game.</noscript>

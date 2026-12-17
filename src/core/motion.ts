@@ -1,3 +1,6 @@
+import { archipelago, layout, regionAt } from './islands.ts';
+import { coinfall, onCoinfall } from './coinfall.ts';
+import { insideRoom } from './lounge.ts';
 import { terrain } from './map.ts';
 import type { Pace, Player } from './types.ts';
 
@@ -16,17 +19,27 @@ export const motion = Object.freeze({
   rollCooldown: 15
 });
 
-const blockers = terrain.obstacles.map(({ x, z, kind, width, depth }) => ({
+const index = (map: typeof terrain) => map.obstacles.map(({ x, z, kind, width, depth }) => ({
   x, z, halfX: width / 2 + motion.playerRadius, halfZ: depth / 2 + motion.playerRadius,
   height: kind === 'rock' || kind === 'truck' ? motion.platforms[kind] : Infinity
 }));
 
+const blockers = index(terrain);
+const coast = index(archipelago);
+const districts = new Map(layout.islands.map(i => [i, coast.filter(o =>
+  Math.abs(o.x - i.x) <= i.half && Math.abs(o.z - i.z) <= i.half)]));
+
 // Only rocks and trucks support landing. Tall structures and the map boundary
 // block horizontal movement at every altitude. Ground level is zero.
-export function floorAt(x: number, z: number): number {
-  if (Math.abs(x) > terrain.radius || Math.abs(z) > terrain.radius) return Infinity;
+export function floorAt(x: number, z: number, islands = false): number {
+  let nearby = blockers;
+  if (islands) {
+    const land = regionAt(layout, x, z);
+    if (!land) return Infinity;
+    nearby = districts.get(land)!;
+  } else if (Math.abs(x) > terrain.radius || Math.abs(z) > terrain.radius) return Infinity;
   let floor = 0;
-  for (const b of blockers) {
+  for (const b of nearby) {
     if (Math.abs(x - b.x) <= b.halfX && Math.abs(z - b.z) <= b.halfZ) {
       floor = Math.max(floor, b.height);
     }
@@ -34,8 +47,8 @@ export function floorAt(x: number, z: number): number {
   return floor;
 }
 
-export function walkable(x: number, z: number, y = 0): boolean {
-  return floorAt(x, z) <= y;
+export function walkable(x: number, z: number, y = 0, islands = false): boolean {
+  return floorAt(x, z, islands) <= y;
 }
 
 type Direction = { dx: number; dz: number };
@@ -44,9 +57,14 @@ export function validDirection({ dx, dz }: Direction): boolean {
   return Number.isInteger(dx) && Number.isInteger(dz) && Math.abs(dx) <= 100 && Math.abs(dz) <= 100;
 }
 
+function canStand(p: Player, x: number, z: number) {
+  if (p.room?.id === coinfall.id) return onCoinfall(x,z,motion.playerRadius);
+  return p.room ? insideRoom(x, z, motion.playerRadius) : walkable(x, z, p.y, p.wood !== undefined);
+}
+
 export function exampleDirection(player: Player, speed: number): Direction | undefined {
   for (const [dx, dz] of [[0, -100], [100, 0], [0, 100], [-100, 0]]) {
-    if (walkable(player.x + dx * speed / 100, player.z + dz * speed / 100, player.y)) {
+    if (canStand(player, player.x + dx * speed / 100, player.z + dz * speed / 100)) {
       return { dx, dz };
     }
   }
@@ -57,8 +75,8 @@ export function exampleDirection(player: Player, speed: number): Direction | und
 function translate(player: Player, dx: number, dz: number, speed: number, scale: number): boolean {
   const x = player.x + Math.trunc(dx * speed / scale);
   const z = player.z + Math.trunc(dz * speed / scale);
-  const nextX = walkable(x, player.z, player.y) ? x : player.x;
-  const nextZ = walkable(nextX, z, player.y) ? z : player.z;
+  const nextX = canStand(player, x, player.z) ? x : player.x;
+  const nextZ = canStand(player, nextX, z) ? z : player.z;
   player.dx = nextX - player.x;
   player.dz = nextZ - player.z;
   player.x = nextX;
@@ -94,7 +112,7 @@ export function startTick(previous: Player): Player {
 // Integrate vertically after horizontal movement so falling feet collide
 // with the highest supporting surface under their new horizontal position.
 export function finishTick(player: Player): void {
-  const floor = floorAt(player.x, player.z);
+  const floor = player.room ? 0 : floorAt(player.x, player.z, player.wood !== undefined);
   player.vy -= motion.gravity;
   player.y += player.vy;
   player.grounded = player.y <= floor;

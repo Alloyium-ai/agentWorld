@@ -1,3 +1,5 @@
+import type { Air } from './air.ts';
+import type { Panel } from './panel.ts';
 import type { WorldView } from './view.ts';
 import {
   Frustum,
@@ -219,8 +221,12 @@ export class RasterView implements WorldView {
   private scale: number;
   private near = 0;
   private staticMeshes: Mesh[];
+  private panels: Panel[];
+  private night: boolean;
 
-  constructor(canvas: HTMLCanvasElement, floor: Mesh, texture: HTMLCanvasElement, staticMeshes: Mesh[]) {
+  constructor(canvas: HTMLCanvasElement, floor: Mesh, texture: HTMLCanvasElement, staticMeshes: Mesh[], panels: Panel[] = [], night=false) {
+    this.night = night;
+    this.panels = panels;
     this.domElement = canvas;
     this.context = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!;
     this.staticMeshes = staticMeshes;
@@ -233,13 +239,15 @@ export class RasterView implements WorldView {
     bakeShadows(texture, staticMeshes, this.scale);
     const data = texture.getContext('2d')!.getImageData(0, 0, this.side, this.side);
     this.floor = new Uint32Array(data.data.buffer);
-    this.distantFloor = this.floor.map((color) => mix(color, fog, 0.28));
+    this.distantFloor = this.floor.map((color) => mix(color, night ? rgba(74,58,98) : fog, 0.28));
   }
 
   pixelBudget() {
     // 800 × 450 at 16:9. The HUD and input coordinates stay at native resolution.
     return 360_000;
   }
+
+  invalidate() { this.last.identity(); }
 
   dispose() {
     this.domElement.width = this.domElement.height = 0;
@@ -256,7 +264,7 @@ export class RasterView implements WorldView {
     this.last.identity();
   }
 
-  render(camera: PerspectiveCamera, actors: Iterable<Object3D>, crates: Iterable<Mesh>) {
+  render(camera: PerspectiveCamera, actors: Iterable<Object3D>, crates: Iterable<Mesh>, air: readonly Air[] = []) {
     this.near = camera.near;
     camera.updateMatrixWorld();
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -274,6 +282,9 @@ export class RasterView implements WorldView {
         )
           continue;
         this.mesh(mesh, this.scene, false);
+      }
+      for (const panel of this.panels) {
+        if (this.frustum.intersectsObject(panel)) panel.rasterize(camera, this.scene);
       }
     }
     const out = this.current;
@@ -296,6 +307,7 @@ export class RasterView implements WorldView {
         }
       });
     }
+    for (const batch of air) batch.rasterize(camera, out);
     this.context.putImageData(this.image, 0, 0);
   }
 
@@ -353,7 +365,8 @@ export class RasterView implements WorldView {
       if (dynamic || !color) color = shades[k] = shade(f, a, mesh.matrixWorld, glow);
       if (haze) {
         const distance = 3 / (az + bz + cz);
-        color = mix(color, fog, 1 - Math.exp(-0.000144 * distance * distance));
+        color = this.night ? mix(color,rgba(87,69,117),1-Math.exp(-.000256*distance*distance))
+          : mix(color, fog, 1 - Math.exp(-0.000144 * distance * distance));
       }
       out.triangle(ax, ay, az, bx, by, bz, cx, cy, cz, color);
     }
@@ -415,10 +428,12 @@ export class RasterView implements WorldView {
     const { width, height, pixels, depth } = this.scene;
     const m = camera.matrixWorld.elements;
     const f = camera.projectionMatrix.elements[5] * height * 0.5;
-    this.sun.set(0.438, 0.188, -1).multiplyScalar(100).add(camera.position).project(camera);
+    if (this.night) this.sun.set(-.52,.32,1);
+    else this.sun.set(.438,.188,-1);
+    this.sun.multiplyScalar(100).add(camera.position).project(camera);
     const sunX = ((this.sun.x + 1) * width) / 2,
       sunY = ((1 - this.sun.y) * height) / 2;
-    const radius = f * 0.049;
+    const radius = f * (this.night ? .059 : .049);
     const side = this.side;
     const s = this.scale;
     depth.fill(0);
@@ -428,7 +443,8 @@ export class RasterView implements WorldView {
       const slope = m[5] * off - m[9];
       const d = -m[13] / slope;
       const light = Math.max(0, 1 - Math.abs(slope) * 5);
-      const sky = mix(rgba(76, 157, 213), rgba(255, 225, 178), light);
+      const sky = this.night ? mix(rgba(32,28,78),rgba(199,106,138),Math.max(0,1-Math.abs(slope)*2.6))
+        : mix(rgba(76, 157, 213), rgba(255, 225, 178), light);
       if (!(d > 0 && d < 170)) pixels.fill(sky, row, row + width);
       if (d > 0 && d < 170) {
         // The orbit camera has no roll, so every pixel in a ground scanline has
@@ -461,7 +477,8 @@ export class RasterView implements WorldView {
         const stop = Math.min(width, Math.ceil(sunX + radius * 5));
         for (let x = Math.max(0, Math.floor(sunX - radius * 5)); x < stop; x++) {
           const r = ((x - sunX) ** 2 + (y - sunY) ** 2) / (radius * radius);
-          pixels[row + x] = mix(sky, rgba(255, 252, 205), r <= 1 ? 1 : Math.max(0, 0.7 / (1 + r * 0.1) - 0.2));
+          const glow = this.night ? .5/(1+r*.24)-.071 : .7/(1+r*.1)-.2;
+          pixels[row + x] = mix(sky, this.night ? rgba(255, 239, 198) : rgba(255, 252, 205), r <= 1 ? 1 : Math.max(0,glow));
         }
       }
     }

@@ -9,6 +9,7 @@ export interface WorldView {
   pixelBudget(elapsed: number, dt: number, quality: Quality): number;
   resize(width: number, height: number, scale: number): void;
   render(camera: PerspectiveCamera, actors: Iterable<Object3D>, crates: Iterable<Mesh>): void;
+  invalidate(): void;
   dispose(): void;
 }
 
@@ -64,6 +65,12 @@ export class GpuView implements WorldView {
   render(camera: PerspectiveCamera) {
     this.renderer.render(this.stage, camera);
   }
+
+  interior(stage: Scene, camera: PerspectiveCamera) {
+    this.renderer.render(stage, camera);
+  }
+
+  invalidate() { this.renderer.shadowMap.needsUpdate = true; }
 
   dispose() {
     this.renderer.dispose();

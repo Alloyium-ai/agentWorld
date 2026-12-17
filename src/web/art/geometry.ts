@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute,
-  IcosahedronGeometry, Matrix3, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3
+  IcosahedronGeometry, Matrix3, Matrix4, Mesh, MeshLambertMaterial, Object3D, Quaternion, Vector3
 } from 'three';
 
 export type Position = [number, number, number];
@@ -68,6 +68,22 @@ export class Batch {
     this.add(boulder, hex, x, y, z, rx, ry, rz);
   }
 
+  // Flat-shaded triangle or convex, coplanar quad, wound counterclockwise
+  // from the visible side. Facade inlays need only their outward face.
+  face(hex: number, a: Position, b: Position, c: Position, d?: Position) {
+    const base = this.positions.length / 3;
+    const normal = new Vector3().fromArray(b).sub(this.v.fromArray(a))
+      .cross(new Vector3().fromArray(c).sub(this.v)).normalize();
+    const color = this.color.setHex(hex);
+    for (const p of d ? [a,b,c,d] : [a,b,c]) {
+      this.positions.push(...p);
+      this.normals.push(normal.x,normal.y,normal.z);
+      this.colors.push(color.r,color.g,color.b);
+    }
+    this.indices.push(base,base+1,base+2);
+    if (d) this.indices.push(base,base+2,base+3);
+  }
+
   mesh() {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
@@ -99,4 +115,17 @@ export class Batch {
       for (let i = 0; i < shape.index.count; i++) this.indices.push(base + shape.index.getX(i));
     }
   }
+}
+
+export function release(root: Object3D) {
+  root.traverse(object => {
+    if (object instanceof Mesh) {
+      object.geometry.dispose();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        material.map?.dispose();
+        material.dispose();
+      }
+    }
+  });
 }

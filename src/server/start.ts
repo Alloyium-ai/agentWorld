@@ -70,7 +70,7 @@ async function launch() {
     track(broker, 'broker-' + i);
   }
   const text = save?.text ?? JSON.stringify(describe(
-    Array.from({ length: 4 }, (_, i) => createValidator(resolve(root, i + '.pem')))
+    Array.from({ length: 4 }, (_, i) => createValidator(resolve(root, i + '.pem'))), process.env.WORLD_MAP
   ));
   const snapshot = resolve(root, 'bootstrap.json');
   if (save) writeFileSync(snapshot, JSON.stringify(save.initial ?? null), { mode: 0o600 });
@@ -98,12 +98,15 @@ async function launch() {
   for (let i = 0; i < 4; i++) {
     track(fork('src/server/replica.ts', [file, resolve(dir ?? root, i + '.pem'), ...(save ? [snapshot] : [])], { env }), 'replica-' + i);
   }
+  const destinations = JSON.parse(text).world === 'tidelands' ? ['pinefall','frost','sun','salt'] : [];
   const bots = Number(process.env.BOTS ?? 2);
   for (let i = 0; i < Math.min(12, bots); i++) {
-    const name = ['Cedar', 'Flint'][i] ?? 'Scout' + i;
+    const name = ['Cedar', 'Flint', 'Ember', 'Reed'][i] ?? 'Scout' + i;
     const args = ['http://127.0.0.1:' + port, name, manifest];
     if (dir) args.push(resolve(dir, 'bot-' + i + '.profile'));
-    track(fork('src/bots/run.ts', args), 'bot-' + i);
+    const playerEnv = destinations.length ?
+      { ...process.env, AGENT_ISLAND: destinations[i % destinations.length] } : process.env;
+    track(fork('src/bots/run.ts', args, { env: playerEnv }), 'bot-' + i);
   }
 }
 launch().catch(error => { console.error(error); shutdown(1); });

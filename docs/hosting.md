@@ -24,6 +24,8 @@ For two isolated development worlds on the same machine, choose disjoint port ra
 
 ## Restricted container
 
+The build uses Docker's bundled BuildKit frontend. If Docker Hub is unavailable on a shared GitHub runner, CI retries through Google's Docker Hub mirror with the same pinned Node image digest. Local builds still default to Docker Hub.
+
 From a clean checkout with Docker BuildKit, build the Linux image, run a network-isolated smoke test and start a loopback-only world.
 
 ```sh

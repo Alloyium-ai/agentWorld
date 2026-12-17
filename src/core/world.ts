@@ -1,3 +1,7 @@
+import { archipelago, islandLoot, layout, shelterAt, timber } from './islands.ts';
+import { coinfall, survey } from './coinfall.ts';
+import { activeGardens, atLaunch, civic, ruinedLot, shelterUntil } from './civic.ts';
+import { atDoor, lounge } from './lounge.ts';
 import { placeLoot, terrain } from './map.ts';
 import {
   exampleDirection, finishTick, motion, rollStep, startTick, stride, validDirection, walkable
@@ -149,6 +153,33 @@ function crossesSupply({ x, z, dx, dz }: Player, loot: Loot): boolean {
   return (rx * dz - rz * dx) ** 2 <= radius2 * length2;
 }
 
+const forestry = layout.harvest;
+function treeStatus({ state, player }: Context, id: string): Status {
+  const tree = timber.get(id);
+  if (!tree || !state.forest || player.wood === undefined) return 'unavailable';
+  if (state.forest[id] > state.tick) return 'unavailable';
+  if (!near(player, tree)) return 'out_of_range';
+  if (!player.grounded || player.y) return 'airborne';
+  return player.wood + forestry.yield > forestry.capacity ? 'pack_full' : 'applied';
+}
+
+// Work is interruptible. Simultaneous completions resolve in signed roster order.
+function work(state: State) {
+  if (!state.forest) return;
+  for (const [id, ready] of Object.entries(state.forest)) if (ready <= state.tick) delete state.forest[id];
+  for (const player of state.players) {
+    const job = player.harvesting;
+    if (!job) continue;
+    if (player.dx || player.dz || treeStatus({ state, player }, job.target) !== 'applied') {
+      delete player.harvesting;
+    } else if (state.tick >= job.finish) {
+      player.wood! += forestry.yield;
+      state.forest[job.target] = state.tick + forestry.regrowTicks;
+      delete player.harvesting;
+    }
+  }
+}
+
 class Take extends ActionRule<'take'> {
   readonly type = 'take';
 
@@ -160,8 +191,17 @@ class Take extends ActionRule<'take'> {
   }
 
   choices(context: Context): Request<'take'>[] {
-    return context.state.loot.filter(loot => this.check(context, loot) === 'applied')
+    if (context.player.room) return [];
+    const choices: Request<'take'>[] = context.state.loot.filter(loot => this.check(context, loot) === 'applied')
       .map(loot => ({ type: this.type, target: loot.id }));
+    if (context.state.forest && !context.player.harvesting) {
+      for (const tree of timber.values()) {
+        if (near(context.player, tree) && treeStatus(context, tree.id) === 'applied') {
+          choices.push({ type: this.type, target: tree.id });
+        }
+      }
+    }
+    return choices;
   }
 
   private collect({ state, player }: Context, loot: Loot) {
@@ -171,7 +211,7 @@ class Take extends ActionRule<'take'> {
 
   onGroundMove(context: Context) {
     const { state, player } = context;
-    if (!player.grounded || player.y !== 0 || (!player.dx && !player.dz)) return;
+    if (player.room || !player.grounded || player.y !== 0 || (!player.dx && !player.dz)) return;
     for (const loot of state.loot) {
       if (this.check(context, loot) === 'applied' && crossesSupply(player, loot)) {
         this.collect(context, loot);
@@ -180,6 +220,13 @@ class Take extends ActionRule<'take'> {
   }
 
   protected apply(context: Context, { target }: Request<'take'>): Status {
+    if (context.player.room) return 'unavailable';
+    if (context.state.forest && target.startsWith('log-')) {
+      if (context.player.harvesting) return 'unavailable';
+      const status = treeStatus(context, target);
+      if (status === 'applied') context.player.harvesting = { target, finish: context.state.tick + forestry.workTicks };
+      return status;
+    }
     const loot = context.state.loot.find(entry => entry.id === target);
     if (!loot) return 'unavailable';
     const status = this.check(context, loot);
@@ -212,11 +259,61 @@ class Use extends ActionRule<'use'> {
   }
 }
 
+class Visit extends ActionRule<'visit'> {
+  readonly type = 'visit';
+
+  choices({ player }: Context): Request<'visit'>[] {
+    if (player.wood === undefined || !player.grounded || player.y || player.harvesting) return [];
+    if (player.room) return [{ type: 'visit', destination: 'street' }];
+    const trips: Request<'visit'>[] = [];
+    if (atDoor(player)) trips.push({ type:this.type, destination:lounge.id });
+    trips.push({ type:this.type, destination:coinfall.id });
+    return trips;
+  }
+
+  protected apply(context: Context, { destination }: Request<'visit'>): Status {
+    const { player } = context;
+    if (!this.choices(context).some(offer => offer.destination === destination)) return 'unavailable';
+    if (player.room) {
+      Object.assign(player, player.room.returnTo);
+      delete player.room;
+    } else {
+      if (destination === 'street') return 'unavailable';
+      player.room = { id:destination, returnTo:{ x:player.x, z:player.z } };
+      const pads = destination === coinfall.id ? coinfall.arrivals : lounge.arrivals;
+      const spot = pads.find(pad => context.state.players.every(other =>
+        other.room?.id !== destination || other.id === player.id || distanceSquared(other, pad) > 1_000 ** 2));
+      Object.assign(player, spot ?? pads[0]);
+    }
+    return 'applied';
+  }
+}
+
+class Rebuild extends ActionRule<'rebuild'> {
+  readonly type = 'rebuild';
+
+  choices({ state, player }:Context): Request<'rebuild'>[] {
+    if (!state.forest || !atLaunch(player) || (player.wood ?? 0)<civic.wood) return [];
+    const lot=ruinedLot(state);
+    return lot ? [{ type:this.type, site:lot.id }] : [];
+  }
+
+  protected apply(context:Context, {site}:Request<'rebuild'>):Status {
+    // Recheck both the phase and the site after earlier intents in this tick.
+    if (!this.choices(context).some(offer=>offer.site===site)) return 'unavailable';
+    const {player,state}=context;
+    player.wood!-=civic.wood;
+    (state.gardens ??= {})[site]=state.tick+civic.gardenTicks;
+    return 'applied';
+  }
+}
+
 class Deliver extends ActionRule<'deliver'> {
   readonly type = 'deliver';
 
   private check(player: Player): Status {
-    if (!near(player, terrain.shelter)) return 'out_of_range';
+    if (player.room) return 'unavailable';
+    if (!near(player, player.wood === undefined ? terrain.shelter : shelterAt(archipelago, player))) return 'out_of_range';
     return supplies.every(item => player.pack[item] > 0) ? 'applied' : 'incomplete_pack';
   }
 
@@ -238,7 +335,7 @@ class Deliver extends ActionRule<'deliver'> {
 // A missing implementation for a new action is a compile-time error.
 const actions = {
   move: new Move(), jump: new Jump(), roll: new Roll(),
-  take: new Take(), use: new Use(), deliver: new Deliver()
+  visit: new Visit(), take: new Take(), use: new Use(), deliver: new Deliver(), rebuild: new Rebuild()
 } satisfies { [K in Action['type']]: ActionRule<K> };
 const actionRules = Object.values(actions);
 
@@ -248,7 +345,8 @@ export function allowed(state: State, id: string): Action[] {
   return actionRules.flatMap<Action>(rule => rule.choices({ player, state }));
 }
 
-export function genesis(): State {
+export function genesis(islands = false): State {
+  if (islands) return { tick: 0, players: [], loot: islandLoot(), forest: {} };
   return { tick: 0, players: [], loot: placeLoot() };
 }
 
@@ -261,7 +359,7 @@ const spawnPads = Array.from({ length: 7 }, (_, row) =>
 
 function spawn(players: Player[], identity: Pick<Player, 'id' | 'name' | 'kind'>): Player {
   const position = spawnPads.find(pad =>
-    players.every(other => other.id === identity.id || distanceSquared(other, pad) > 1_000 ** 2)
+    players.every(other => other.room || other.id === identity.id || distanceSquared(other, pad) > 1_000 ** 2)
   ) ?? terrain.spawn;
   const { id, name, kind } = identity;
   return {
@@ -294,9 +392,12 @@ function act(state: State, input: Extract<Input, { type: 'act' }>, seen: Set<str
 export function step(previous: State, inputs: Input[]): Step {
   const state: State = {
     tick: previous.tick + 1,
+    ...(previous.forest && { forest: { ...previous.forest } }),
     players: previous.players.map(startTick),
     loot: previous.loot.map(loot => ({ ...loot }))
   };
+  const gardens=activeGardens(previous,state.tick);
+  if (gardens) state.gardens=gardens;
   // Continuing rolls move in roster order before new actions. A departing
   // player must not consume a crate on the tick its lease ends.
   for (const player of state.players) {
@@ -309,7 +410,11 @@ export function step(previous: State, inputs: Input[]): Step {
   for (const input of inputs) {
     switch (input.type) {
       case 'join':
-        if (!state.players.some(p => p.id === input.id)) state.players.push(spawn(state.players, input));
+        if (!state.players.some(p => p.id === input.id)) {
+          const player = spawn(state.players, input);
+          if (state.forest) player.wood = 0;
+          state.players.push(player);
+        }
         break;
       case 'leave':
         state.players = state.players.filter(p => p.id !== input.id);
@@ -320,12 +425,17 @@ export function step(previous: State, inputs: Input[]): Step {
     }
   }
 
-  for (const player of state.players) finishTick(player);
+  for (const player of state.players) {
+    finishTick(player);
+    survey(player);
+  }
+  work(state);
   if (state.tick % rules.drainTicks === 0) {
     for (const player of state.players) {
       if (!previous.players.some(p => p.id === player.id)) continue;
-      if (--player.health > 0) continue;
+      if (shelterUntil(state,player) || --player.health > 0) continue;
       const reset = spawn(state.players, player);
+      if (state.forest) { player.wood = 0; delete player.harvesting; delete player.room; }
       Object.assign(player, reset, { deaths: player.deaths + 1, runs: player.runs });
     }
   }

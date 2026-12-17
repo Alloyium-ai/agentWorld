@@ -282,6 +282,8 @@ li b { margin-left: auto; }
 .row { text-transform: uppercase; letter-spacing: 1px; font: bold 12px var(--mono); color: var(--warm); }
 a { color: var(--mint); }
 code { overflow-wrap: anywhere; color: var(--warm); font-size: 13px; }
+#guideTitle:focus { outline: none; }
+.islands #atlas { cursor: pointer; }
 #atlas { width: 100%; border-radius: 10px; display: block; }
 #legend { display: flex; justify-content: space-between; margin: 12px 0; gap: 5px; }
 #legend span { display: flex; align-items: center; font-size: 12px; gap: 4px; }
@@ -420,4 +422,224 @@ code { overflow-wrap: anywhere; color: var(--warm); font-size: 13px; }
   #pace { width: 76px; bottom: calc(var(--bottom) + 83px); }
   #mission { margin-top: 5px; }
   #vitals { top: calc(var(--top) + 110px); }
+}
+
+#wood { font: bold 12px var(--mono); margin-top: 10px; color: #f8d5a2; white-space: pre; }
+#course { color: #ffbf6c; margin-top: 8px; font: bold 12px var(--mono); padding: 8px 11px; width: fit-content; }
+dialog.islands:has(#valley:not([hidden])) { width: min(95vw, 795px); }
+dialog.islands #valley { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 20px; }
+#places > b { display: block; margin-bottom: 10px; font: bold 12px var(--mono); text-transform: uppercase; color: var(--warm); letter-spacing: 1px; }
+#places button { padding: 10px 12px; margin-bottom: 8px; border-radius: 9px; background: #ffffff08; width: 100%;
+  border: 1px solid var(--line); border-left: 3px solid var(--island); text-align: left; }
+#places button:is(:hover,[aria-pressed=true]) { border-color: var(--island); background: #ffffff11; }
+#places button strong { color: var(--island); font-size: 16px; }
+#places button[data-here=true] strong::after { content: 'HERE'; font: bold 10px var(--mono); color: var(--mint); margin-left: 9px; }
+#places button[aria-pressed=true] strong::after { content: 'CLEAR'; font: bold 10px var(--mono); color: var(--warm); margin-left: 9px; }
+#places button span { display: block; margin: 2px 0 6px; color: #efe6d3d6; font-size: 12px; }
+#places small { display: flex; gap: 4px; align-items: center; font: bold 12px var(--mono); }
+#places small svg { width: 14px; height: 14px; }
+#places small svg:not(:first-child) { margin-left: 6px; }
+#places p, .islands #destination { font-size: 12px; color: #d8d7c9; margin: 9px 0; }
+.islands #destination { color: var(--mint); }
+@media (max-width: 680px) {
+  dialog.islands #valley { display: block; padding: 12px; }
+  #places { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  #places > b, #places > p { grid-column: span 2; margin: 3px 0; }
+  #places button { padding: 6px; margin: 0; }
+  #places button strong { font-size: 14px; }
+  #places button span { font-size: 10px; }
+  #places small { font-size: 10px; gap: 2px; }
+  #places small svg { width: 10px; height: 10px; }
+  #places small svg:not(:first-child) { margin-left: 1px; }
+  #wood { font-size: 10px; margin-top: 6px; }
+  #course { max-width: 166px; font-size: 10px; }
+  #where { font-size: 8px; letter-spacing: 0; }
+}
+@media (max-height: 480px) {
+  #wood { position: absolute; left: 0; top: 155px; padding: 4px; background: var(--dark); }
+  #course { position: fixed; right: var(--right); top: 145px; }
+}
+
+/* Pinefall's market hall. The game never renders remote markup. */
+#casino { width: min(95vw, 695px); background: #141723; border-color: #8178a34a; user-select: text; }
+#casino header { padding-top: 17px; }
+#casino h2 { font-size: 26px; letter-spacing: -.75px; line-height: 1; }
+#casino small, #casino b { font: bold 11px var(--mono); color: #f5c27a; text-transform: uppercase; letter-spacing: .75px; }
+.chip { background: #48336f; color: #ffcc79; display: grid; place-items: center; width: 44px; height: 44px; font-size: 29px;
+  border-radius: 50%; border: 2px dashed #ffca78; box-shadow: 0 0 0 3px #8657a6; }
+#casino a:not(:has(b))::after, #casino a strong::after { content: ''; display: inline-block; width: 6px; height: 6px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; margin: 0 1px 1px 6px; }
+#venue:focus { outline: none; }
+#exitVenue { margin-left: auto; background: #ffffff0d; border-radius: 50%; width: 36px; height: 36px; font-size: 25px; }
+#casino .quote { background: radial-gradient(ellipse at 90% 120%,#573576,transparent 70%),linear-gradient(130deg,#292940,#202333);
+  border: 1px solid #ac8bda50; border-radius: 13px; padding: 14px 17px; }
+#btcQuote { display: block; margin: 4px 0; font-size: clamp(22px,5vw,31px); letter-spacing: -.85px; font-variant-numeric: tabular-nums; }
+#quoteTime, #raceStatus, #hourList, #casino .venueFoot, #ticket p { color: #c2bfd5; font-size: 13px; }
+#raceStatus:not(:empty), #entryMessage:not(:empty) { margin: 7px 0; font-size: 13px; color: #ffc885; }
+.venueLine { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 15px 0 7px; }
+.venueLine h3 { margin: 0; font-size: 18px; }
+#casino a { text-decoration: none; color: #89eacf; font-size: 13px; }
+#casino a:hover { color: white; text-decoration: underline; }
+#families { background: #080d1988; border-radius: 8px; padding: 3px; }
+#families button { padding: 5px 12px; border-radius: 6px; color: #c8c4dc; font-weight: bold; font-size: 13px; }
+#families [aria-pressed=true] { color: white; background: #503970; }
+#casino :is(#raceList,#hourList) a { display: grid; grid-template-columns: 122px minmax(0,1fr) auto; align-items: center; gap: 9px;
+  background: #222636; border-radius: 8px; padding: 10px; margin-top: 5px; font-size: 12px; }
+#casino :is(#raceList,#hourList) a:hover { background: #30344b; text-decoration: none; }
+#casino :is(#raceList,#hourList) span { color: #f3ede5; overflow-wrap: anywhere; }
+#casino .venueFoot { font-size: 12px; border-top: 1px solid #ffffff1a; padding-top: 10px; margin-top: 12px; }
+#ticket { margin-top: 12px; }
+.ticketRow { display: flex; gap: 6px; flex-wrap: wrap; }
+#ticket :is(button,input,select) { color: white; background: #32344a; border: 1px solid #ffffff26; border-radius: 8px; padding: 9px; font: inherit; font-size: 14px; }
+#ticket input { width: 135px; }
+#ticket :is(#review,#confirm) { background: #95efd0; color: #112722; font-weight: bold; }
+#ticket :disabled { opacity: .6; }
+#verification, #entryMessage { overflow-wrap: anywhere; }
+#ticket p { margin: 9px 0; }
+@media(max-width: 595px) {
+  #casino section { padding: 12px; }
+  #casino :is(#raceList,#hourList) a { grid-template-columns: 1fr auto; }
+  #casino :is(#raceList,#hourList) span { grid-row: 2; grid-column: span 2; }
+}
+
+body:not(.indoors) #exitLounge,
+.indoors :is(#mission, #compass, #course, #keys, #legend, #places, #map .north, #map kbd) { display: none; }
+#exitLounge { color: #ffcf82; font-weight: bold; padding: 0 12px; }
+.indoors #map { position: fixed; right: var(--right); bottom: var(--bottom); width: 112px; border-radius: 12px; }
+.indoors #radar { border-radius: 10px; }
+.indoors .right { gap: 10px; }
+.indoors #atlas { cursor: default; }
+.indoors #interact { background: #161323f2; color: #ffda93; border-color: #ffcc82; }
+@media (pointer: coarse) {
+  .indoors #map { display: none; }
+  .indoors #interact { font-size: 12px; }
+}
+#history { width: 100%; display: block; border-radius: 10px; }
+#kai .pricePlot { margin-top: 12px; }
+.pricePlot { position: relative; margin-bottom: 8px; }
+.chartNotes { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0 8px;
+  min-height: 30px; color: #ffd080; font-size: 12px; font-variant-numeric: tabular-nums; }
+.chartNotes [data-current=true] { color: #88ebce; }
+.chartNotes span::before { content: ''; display: inline-block; background: currentColor; border-radius: 50%;
+  width: 7px; height: 7px; margin: 0 6px 1px 0; }
+.chartNotes button { padding: 7px 3px; font-weight: bold; }
+.chartNotes button::before { content: ''; display: inline-block; margin: 0 7px 3px 0;
+  width: 22px; border-bottom: 3px dotted currentColor; }
+.chartNotes button::after { content: ' ▾'; }
+.chartNotes button[aria-expanded=true]::after { content: ' ▴'; }
+.gapList, .gapTip { color: #ffdfa7; background: #231f27; border: 1px solid #ffc26763;
+  border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.gapList { list-style: none; margin: 0; padding: 0 12px; max-height: 152px; overflow: auto; }
+.gapList li { padding: 8px 0; }
+.gapList li+li { border-top: 1px solid #ffdfa728; }
+.gapTip { position: absolute; z-index: 4; pointer-events: none; width: min(305px,100%); padding: 8px 11px;
+  box-shadow: 0 4px 16px #0006; }
+#wallTip { position: fixed; width: min(305px,92vw); }
+@media (max-width: 740px), (max-height: 560px) {
+  .indoors #map, #exitLounge kbd { display: none; }
+  .indoors #players { padding: 0 8px; }
+  .indoors #players svg, .indoors #players .signal { display: none; }
+}
+
+/* The desk changes venue without moving the player or opening a wallet. */
+#venues button { padding-block: 9px 12px; color: #c9cadd; }
+#venues button[aria-pressed=true] { color: #ffcf87; }
+#venues [data-venue=polymarket][aria-pressed=true] { color: #9ac2ff; border-color: currentColor; }
+#venues [data-venue=hyperliquid][aria-pressed=true] { color: #74eed6; border-color: currentColor; }
+#exchange { --accent: #a5cbff; --tint: #2a4268; }
+#exchange.daily { --accent: #8bf3d8; --tint: #164647; }
+#exchange .venueLine { margin-top: 0; }
+#durations { display: flex; gap: 3px; background: #080d1988; padding: 3px; border-radius: 9px; }
+#durations button { color: #bcbdd2; border-radius: 6px; padding: 5px 10px; font-size: 13px; font-weight: 700; }
+#durations [aria-pressed=true] { color: #fff; background: #31538a; }
+#exchange :is(#roundInfo,#resolutionRule) { color: #c7cbe1; font-size: 13px; }
+.marketClock, #bestAsks, .marketCaption, #tradeLinks { display: flex; justify-content: space-between; gap: 10px; }
+.marketClock { padding: 14px 16px; margin: 12px 0 9px; background: linear-gradient(120deg,var(--tint),#1d2133); border-radius: 11px; }
+.marketClock div + div { text-align: right; }
+#exchange small { color: var(--accent); }
+.marketClock strong { display: block; font-size: clamp(19px,5vw,26px); font-variant-numeric: tabular-nums; }
+#bestAsks > div {
+  display: flex; align-items: center; justify-content: space-between; flex: 1; color: #7ce8c9;
+  background: #173235; padding: 10px 14px; border-radius: 9px; font-size: 14px; font-weight: bold;
+}
+#bestAsks > div + div { color: #ff93aa; background: #392337; }
+#bestAsks strong { font: bold 19px var(--mono); }
+.marketCaption { color: #b3b9d1; font-size: 12px; margin: 16px 0 7px; flex-wrap: wrap; }
+#oddsChart { display: block; width: 100%; border-radius: 8px; }
+@media (min-width: 650px) and (max-height: 820px) {
+  #casino header { padding-top: 12px; }
+  #venues { padding-top: 8px; }
+  #exchange { padding-block: 11px 14px; }
+  #exchange .venueFoot { margin-top: 8px; padding-top: 7px; }
+  #oddsChart { max-height: 17vh; }
+  .marketClock { padding-block: 9px; }
+}
+#tradeLinks { margin-top: 12px; }
+#exchange #tradeLinks a {
+  flex: 1; background: var(--accent); color: #152536; padding: 11px 8px; text-align: center;
+  font-size: 15px; font-weight: 800; border-radius: 9px;
+}
+#exchange #tradeLinks #otherSide { background: #ffb1c0; color: #351728; }
+#venueOffline { padding: 25px 0; }
+@media (max-width: 530px) {
+  #bestAsks > div { flex-direction: column; align-items: start; padding: 8px 11px; }
+  .marketClock { padding: 10px 12px; }
+  #venues button { font-size: 12px; }
+  #exchange #tradeLinks a { font-size: 14px; }
+  #exchange .marketCaption { gap: 4px; }
+}
+
+/* Coinfall uses the same movement controls, with district health separate from player HP. */
+#cityTravel { color:#ffd08b; padding:0 13px; background:#201d35ee; border-color:#eebc716b; font-weight:bold; }
+#cityTravel:hover { background:#40355b; }
+#cityHud { width:228px; padding:13px 15px; margin-top:18px; background:#101328ef;
+  border-color:#8696c94f; border-left:3px solid var(--city); font-size:13px; }
+#district { text-transform:uppercase; color:var(--city); font:bold 12px var(--mono); letter-spacing:1px; }
+#districtScore { display:block; margin:5px 0; font-size:18px; font-variant-numeric:tabular-nums; }
+#cityBar { height:5px; background:#323651; border-radius:6px; overflow:hidden; margin:7px 0; }
+#cityBar i { display:block; height:100%; background:var(--city); transition:width .3s; }
+#cityStat { color:#dcdeed; }
+#urbanLife { color:var(--city); font-weight:bold; margin-top:8px; white-space:pre-line; line-height:1.45; }
+#trendHours { height:14px; display:flex; align-items:center; gap:1px; margin-top:5px; }
+#trendHours i { background:#606981; height:2px; flex:1; border-radius:1px; }
+#trendHours .rise { background:#77ebbe; height:8px; align-self:flex-start; }
+#trendHours .fall { background:#ff9489; height:8px; align-self:flex-end; }
+#civicClock { font: bold .94em var(--mono); margin-top:4px; }
+#restore { margin:8px 0 0; border:1px solid #71ffbc; background:#235b4c; color:#e6fff7; font-size:1em;
+  width:100%; padding:8px 3px; height:auto; font-weight:bold; }
+#restore:hover { background:#307b65; }
+#survey { font-weight:bold; border-top:1px solid #ffffff22; margin-top:9px; padding-top:8px; }
+#projectNews { color:#bbe4d1; font-size:.94em; margin-top:5px; }
+.coinfall #map { display:block; width:150px; border-color:#24253e; }
+.coinfall #map .north { display:none; }
+.coinfall #interact { border-color:#8b96bd; color:#ebe6ff; }
+.coinfall #guide { background:#11152a; }
+.coinfall #destination { color:#dfdef2; font-size:12px; }
+#cityGuide { font-variant-numeric:tabular-nums; }
+#cityGuide > div { padding:7px 10px; background:#ffffff08; border-left:2px solid var(--city); margin-bottom:6px; border-radius:6px; }
+#cityGuide strong { display:block; font-size:14px; color:var(--city); }
+#cityGuide span { white-space:pre-line; display:block; font-size:12px; color:#d7d9e9; }
+.coinfall dialog.islands:has(#valley:not([hidden])) { width:min(95vw,900px); }
+@media(min-width:761px) {
+  .coinfall dialog.islands #valley { grid-template-columns:minmax(0,1fr) 300px; }
+  .coinfall #cityGuide > div { padding:5px 9px; margin-bottom:4px; }
+  .coinfall #cityGuide span { line-height:1.24; }
+  .coinfall #destination { margin:5px 0 0; }
+}
+.coinfall #cityGuide .site { font: bold 12px var(--mono); margin-top:3px; display:flex; justify-content:space-between; }
+@media(max-width:740px), (max-height:560px) {
+  #cityTravel { padding:0 8px; font-size:12px; }
+  #cityTravel kbd { display:none; }
+  #cityHud { width:158px; font-size:10px; margin-top:9px; padding:9px; }
+  #district { font-size:10px; }
+  #districtScore { font-size:13px; }
+  #survey { margin-top:4px; padding-top:4px; }
+  .coinfall #map { width:96px; }
+}
+@media(max-width:480px) {
+  #cityTravel { position:absolute; right:0; top:46px; height:28px; }
+  body:not(.indoors):has(#cityTravel:not([hidden])) #map { margin-top:24px; }
+  .coinfall #performance { top:calc(var(--top) + 33px); }
+}
+@media(max-height:435px) {
+  .coinfall #map, .coinfall #cityStat, #projectNews { display:none; }
 }
