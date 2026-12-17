@@ -3,6 +3,7 @@ import type { Lot, Phase } from '../../core/civic.ts';
 import { Batch, seeded } from './geometry.ts';
 import { contactShadow } from './landscape.ts';
 import { Panel } from './panel.ts';
+import { frontage } from './strip.ts';
 
 // Residents follow the sidewalks on the world clock. They share no inventory,
 // collision or name tags with connected players.
@@ -120,50 +121,12 @@ export function marquee(lot:Lot) {
 }
 
 export function arcade(lot:Lot,phase:Phase,panel:Panel) {
-  const b=new Batch(), rand=seeded(lot.x+lot.z);
-  const green=phase==='Garden', dead=phase==='Ruins', empty=phase==='Vacant';
-  const h=green?4.9:dead?2:empty?6:phase==='Fading'?9:13;
-  for(const x of [-4,4]) for(const z of [-3.5,3.5]) {
-    const height=dead?h+rand()*2:h;
-    b.box(green?0x356753:0x403553,x,height/2,z,.57,height,.57);
-    b.box(green?0x7bffbe:dead||empty?0x836564:0xff4bd5,x,height/2,z,.59,height,.18);
-    if(dead) {
-      for(let i=0;i<5;i++) b.rock(i%2?0x91695e:0x71617a,x+rand()-.5,rand()*.55,z+rand()-.5,.5,.6,.52);
-      b.beam(0x685e79,[x,height,z],[x*.34,3.1,z],.22);
-    }
-    if(green) {
-      b.box(0x9e6e45,x,.39,z,1,.78,1);
-      for(let i=0;i<7;i++) b.rock(i%2?0x53d878:0x319966,x+rand()-.5,.75+rand(),z+rand()-.5,.42,.61,.43);
-      b.box(0xffe4a6,x,2.58,z,.69,.55,.69);
-    }
-  }
-  // Keep the ground floor open, including during reconstruction.
-  if(green) {
-    for(const side of [-1,1]) {
-      b.box(0x298475,side*2,5.48,0,4.35,.17,7.65,-side*.34);
-      b.box(0x98fcc0,side*4,4.83,0,.23,.22,7.68);
-      for(const z of [-3.6,-1.8,0,1.8,3.6]) b.beam(0xb2edcf,[0,6.33,z],[side*4.2,4.83,z],.16);
-      for(const x of [-2,-1,0,1,2]) {
-        b.box(0x68a651,x,4.38,side*3.5,.19,1.15,.15);
-        b.rock(0x6ddb62,x,4.03,side*3.5,.29,.37,.24);
-      }
-    }
-  } else if(!dead) for(let y=3;y<h+1;y+=1.45) {
-    const tint=empty?0x635971:phase==='Fading' && y>4?0x845371:y===3?0xffcb32:y%3>1.5?0xff3da5:0x3beaff;
-    for(const k of [-1,1]) {
-      if(!empty || k>0) b.box(tint,0,y,3.5*k,8.5,.16,.28);
-      b.box(tint,4*k,y,0,.28,.16,7.4);
-    }
-  }
-  b.box(0x27243c,lot.x<36000?4:-4,3.52,0,.26,1.39,7.4);
   panel.paint((c,w,h)=>{
     c.fillStyle='#101529'; c.fillRect(0,0,w,h);
     c.textAlign='center'; c.fillStyle=phaseColors[phase]; c.font='bold 37px Arial';
     c.fillText(lot.name.toUpperCase(),w/2,40,w-15);
     c.fillStyle='#f0f3ff'; c.font='bold 25px monospace';
-    c.fillText(green?'COMMUNITY GREENHOUSE':phase.toUpperCase(),w/2,77);
+    c.fillText(phase==='Garden'?'COMMUNITY GREENHOUSE':phase.toUpperCase(),w/2,77);
   });
-  const mesh=b.mesh();
-  mesh.position.set(lot.x/1000,0,lot.z/1000);
-  return mesh;
+  return frontage(lot,phase);
 }

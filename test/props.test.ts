@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Box3, Mesh, Vector3 } from 'three';
+import { Box3, Mesh, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { compileProp } from '../scripts/prop.ts';
 import { Surveyor } from '../src/bots/policy.ts';
 import { coinfall, onCoinfall } from '../src/core/coinfall.ts';
+import { civic } from '../src/core/civic.ts';
+import { Avenues } from '../src/web/art/avenues.ts';
+import { Marker } from '../src/web/art/markers.ts';
+import { frontage } from '../src/web/art/strip.ts';
+import { highrise } from '../src/web/art/towers.ts';
 import { Replay } from '../src/core/replay.ts';
 import { genesis, rules, step } from '../src/core/world.ts';
 import { Ledger, entrance, opening, west } from '../src/web/art/ledger.ts';
@@ -12,6 +17,7 @@ import { release } from '../src/web/art/geometry.ts';
 
 const source = readFileSync(new URL('../src/web/art/assets/last-ledger.glb', import.meta.url));
 const packed = await compileProp(source);
+const markers = await compileProp(readFileSync(new URL('../src/web/art/assets/districts.glb', import.meta.url)));
 const joined = step(genesis(true), [{ type:'join', id:'a', name:'a', kind:'agent' }]).state;
 const agent = joined.players[0];
 const inside = { ...agent, x:west*1000, z:entrance*1000,
@@ -108,6 +114,8 @@ test('malformed packed geometry or a misplaced hinge falls back before display',
 
 test('a model swap preserves every survey replay hash from admission to island return', () => {
   const gates = [new Ledger(packed), new Ledger([])];
+  const sets = [markers,[]].map(parts=>
+    (['btc','eth','launch'] as const).map(id=>new Marker(id,parts)));
   const reference = new Replay(true), rendered = gates.map(()=>new Replay(true));
   const policy = new Surveyor();
   const join = [{type:'join' as const,id:'a',name:'a',kind:'agent' as const}];
@@ -123,6 +131,10 @@ test('a model swap preserves every survey replay hash from admission to island r
       const { state: snapshot } = rendered[index].advance(inputs,reference.hash);
       const before = structuredClone(snapshot);
       gate.update(snapshot,10);
+      for (const marker of sets[index]) {
+        marker.update(10,snapshot.tick/10,snapshot.tick/7);
+        marker.updateMatrixWorld();
+      }
       gate.updateMatrixWorld();
       crossed ||= opening(snapshot)===Math.PI/2;
       assert.deepEqual(snapshot,before);
@@ -133,7 +145,7 @@ test('a model swap preserves every survey replay hash from admission to island r
   assert.equal(state.players[0].survey?.length,5);
   // Same headless route at 40bb630, before the art pipeline.
   assert.equal(reference.hash,'10690d2450c266de434e155b47d43e476297ac6100dfdb495ea567f917753993');
-  for (const gate of gates) release(gate);
+  for (const item of [...gates,...sets.flat()]) release(item);
 });
 
 test('motion uses a smooth approach without delaying a fresh frame or snapping at a distance change', () => {
@@ -147,4 +159,99 @@ test('motion uses a smooth approach without delaying a fresh frame or snapping a
   for (let i=0; i<30; i++) gate.update({players:[inside]},8,1/60);
   assert.ok(gate.getObjectByName('West')!.rotation.y > 1.57);
   release(gate);
+});
+
+function triangles(mesh:Mesh) {
+  const { position, normal, color }=mesh.geometry.attributes;
+  assert.equal(position.count,normal.count);
+  assert.equal(position.count,color.count);
+  assert.ok(mesh.geometry.boundingBox && !mesh.geometry.boundingBox.isEmpty());
+  for (const a of [position,normal,color]) assert.ok(a.array.every(Number.isFinite));
+  const index=mesh.geometry.index!;
+  assert.ok(index.array.every(i=>i<position.count));
+  return index.count/3;
+}
+
+test('district markers switch a single draw at 34 m and isolate bad pivots and geometry', () => {
+  let total=0;
+  for (const [id,name] of [['btc','Mint'],['eth','Aether'],['launch','Comet']] as const) {
+    const marker=new Marker(id,markers);
+    marker.update(33.9,4,2);
+    const detailed=marker.children.filter(m=>m.visible) as Mesh[];
+    assert.equal(detailed.length,1);
+    const [near]=detailed;
+    assert.equal(near.name,name);
+    total+=triangles(near);
+    const pose=marker.quaternion.clone();
+    marker.update(34,4,2);
+    const far=marker.children.filter(m=>m.visible) as Mesh[];
+    assert.equal(far.length,1);
+    assert.notEqual(near,far[0]);
+    assert.ok(triangles(far[0])<triangles(near));
+    assert.ok(marker.quaternion.equals(pose));
+    release(marker);
+  }
+  assert.equal(total,1796);
+  const broken=structuredClone(markers);
+  broken.find(m=>m.name==='Mint')!.pivot[0]=2;
+  broken.find(m=>m.name==='Aether')!.indices='////';
+  for (const id of ['btc','eth','launch'] as const) {
+    const marker=new Marker(id,broken);
+    marker.update(5,1,1);
+    assert.deepEqual(marker.children.filter(m=>m.visible).map(m=>m.name),[id==='launch'?'Comet':'']);
+    release(marker);
+  }
+});
+
+test('near and distant towers share era heights, with cheaper stable silhouettes', () => {
+  for (const block of coinfall.blocks) {
+    if (block.kind!=='tower' && block.kind!=='spire') continue;
+    let prior=0;
+    for (const era of ['Blight','Decline','Stable','Growth','Boom'] as const) {
+      const near=highrise(block,era,true), far=highrise(block,era,false);
+      const height=near.geometry.boundingBox!.max.y;
+      assert.ok(Math.abs(height-far.geometry.boundingBox!.max.y)<.02);
+      if (block.kind==='spire') assert.ok(height>prior);
+      prior=height;
+      if (era==='Stable') {
+        const cost=triangles(far);
+        assert.ok(cost<350 && cost<triangles(near)/3);
+      }
+      release(near);
+      release(far);
+    }
+  }
+});
+
+test('all four Strip projects remain open to pedestrians in all five phases', () => {
+  for (const lot of civic.lots) for (const phase of [...civic.phases,'Garden'] as const) {
+    const mesh=frontage(lot,phase);
+    assert.ok(triangles(mesh)<=4000);
+    mesh.updateMatrixWorld();
+    const x=lot.x/1000,z=lot.z/1000;
+    for (const y of [.25,1,1.88]) for (const offset of [-1.4,0,1.4]) {
+      for (const ray of [
+        new Raycaster(new Vector3(x-5,y,z+offset),new Vector3(1,0,0),0,10),
+        new Raycaster(new Vector3(x+offset,y,z-5),new Vector3(0,0,1),0,10)
+      ]) assert.equal(ray.intersectObject(mesh).length,0,lot.name+' '+phase);
+    }
+    release(mesh);
+  }
+});
+
+test('repeated Strip changes reuse one light buffer and retire each old phase', () => {
+  const avenues=new Avenues(), camera=new PerspectiveCamera(70,16/9,.07,180);
+  camera.position.set(39,3.5,10.5);
+  camera.lookAt(26,3.5,10.5);
+  camera.updateMatrixWorld();
+  const counts=[];
+  for (const phase of ['Vacant','Neon','Fading','Ruins','Garden','Vacant','Neon'] as const) {
+    avenues.illuminate(0,phase);
+    avenues.air.animate(camera,4,true);
+    counts.push(avenues.air.geometry.drawRange.count);
+    assert.ok(counts.at(-1)!<=avenues.air.geometry.index!.count);
+  }
+  const [off]=counts;
+  assert.deepEqual(counts,[off,off+9*6,off+3*6,off,off+2*6,off,off+9*6]);
+  for (const asset of [...avenues.meshes,avenues.air]) release(asset);
 });

@@ -6,12 +6,16 @@ import { coinfall, type Ward } from '../../core/coinfall.ts';
 import { civic, phase } from '../../core/civic.ts';
 import type { State } from '../../core/types.ts';
 import type { Era, Pulse } from '../../markets/coinfall.ts';
-import { arcade, derelict, marquee, Resident, works } from './city-life.ts';
+import { arcade, marquee, Resident } from './city-life.ts';
 import { Avatar } from './actors.ts';
 import { Batch, release, seeded } from './geometry.ts';
 import { contactShadow, sky } from './landscape.ts';
 import { isPillar, west, center } from './ledger.ts';
 import { Memorial, memorialFloor } from './memorial.ts';
+import { Avenues, pavement, seal } from './avenues.ts';
+import { Marker } from './markers.ts';
+import districts from './assets/districts.glb';
+import { highrise } from './towers.ts';
 import { Panel } from './panel.ts';
 import { RasterView } from './raster.ts';
 import { GpuView, type WorldView } from './view.ts';
@@ -59,6 +63,7 @@ function streets() {
     const x=w.x/1000, z=w.z/1000, color=accent(w.id);
     if (x) road(x,z,Math.PI/2,34);
     c.save(); c.translate(x,z);
+    pavement(c,w.id);
     for (let i=0;i<4;i++) {
       c.rotate(Math.PI/2);
       c.fillStyle='#c9cdec7a';
@@ -80,6 +85,7 @@ function streets() {
       if (r===3.55) c.setLineDash([.12,.4]);
       c.arc(0,0,r,0,tau); c.stroke(); c.setLineDash([]);
     }
+    seal(c,w.id);
     c.fillStyle=color; c.textAlign='center'; c.textBaseline='middle';
     c.font='900 1.55px Arial'; c.fillText(w.id.toUpperCase(),0,0,5);
     c.restore();
@@ -118,127 +124,6 @@ function skyline() {
     b.box(0x958bb7,0,.93,sign*35.2,108,.06,.42);
     b.box(0x17263a,sign*54.2,.45,0,.4,.9,70);
     b.box(0x958bb7,sign*54.2,.93,0,.42,.06,70);
-  }
-  return b.mesh();
-}
-
-function highrise(block:Block, era:Era) {
-  const b=new Batch(), w=block.width/1000;
-  const random=seeded(771+block.x*301+block.z*13);
-  const id=block.ward, prime=block.kind==='spire';
-  const district=coinfall.wards.find(ward=>ward.id===id)!;
-  const west=block.x<district.x, north=block.z<district.z;
-  const down=era==='Decline'||era==='Blight';
-  const up=era==='Growth'||era==='Boom';
-  // Retain the landmark spire and the exact same collision footprint.
-  if (!prime && (era==='Blight' && (west||north) || down && west && north)) {
-    return derelict(w,block.x*101+block.z);
-  }
-  const site=!prime && up && (west && north || era==='Boom' && !west && !north);
-  const color=down && !prime ? (id==='btc'?0xae7144:id==='eth'?0x616285:0x377175) : tones[id];
-  const extra={Blight:-4,Decline:-2,Stable:0,Growth:3,Boom:7}[era];
-  // Keep the active construction deck and crane in sight from street level.
-  const h=prime?19+extra:site?(era==='Growth'?4.5:6.5):Math.max(5,7+Math.floor(random()*10)+extra);
-  const casing=id==='btc'?0x493548:id==='eth'?0x3b4271:0x1d4559;
-  b.box(0x111b32,0,h/2,0,w-.35,h,w-.35);
-  b.box(casing,0,1.45,0,w,2.9,w);
-  for (const side of [-1,1]) {
-    const face=side*(w/2-.12);
-    for (const edge of [-1,1]) {
-      b.box(casing,face,h/2,edge*(w/2-.18),.29,h,.4);
-      b.box(color,face,h*.54,edge*(w/2-.18),.32,h*.85,.11);
-    }
-    // Shop fronts, door frames and little illuminated overhangs.
-    b.box(0x10182b,0,1.21,side*w/2, w*.81,2.32,.08);
-    b.box(0x274869,0,1,side*(w/2+.06),1.5,2,.1);
-    b.box(0x91b9ce,0,1,side*(w/2+.12),.065,2,.05);
-    for (const s of [-1,1]) b.box(color,s*.87,1,side*(w/2+.08),.07,2.1,.08);
-    b.box(0x152338,0,2.47,side*(w/2+.28),w,.28,.68);
-    b.box(color,0,2.49,side*(w/2+.64),w,.088,.05);
-    // Street-facing shops with inset glazing on the cross streets.
-    b.box(0x17233b,side*w/2,1.31,0,.08,2.04,w*.84);
-    for (const pane of [-1,0,1]) {
-      b.box(pane===0?0x405476:0x30425a,side*(w/2+.05),1.37,pane*w*.26,.04,1.62,w*.23);
-      b.box(color,side*(w/2+.09),1.88,pane*w*.26,.06,.075,w*.21);
-    }
-    b.box(color,side*(w/2+.19),2.53,0,.48,.13,w-.42);
-    for (let j=3.7;j<h-.5;j+=1.27) {
-      const bright = random() > (down ? .86 : up ? .15 : .44);
-      const shade = bright ? (random()>.48 ? color : 0x92c5df) : 0x344867;
-      b.box(shade,0,j,face,w-.86,.44,.08);
-      b.box(bright?0x96b4df:down?0x252e4b:color,face,j,0,.08,.36,w-.9);
-      if (id==='sol' && j%2.54<1.27) {
-        b.box(0x186374,0,j-.36,0,w+.25,.22,w+.25);
-        b.box(0xce70f9,0,j-.49,0,w+.35,.08,w+.35);
-      }
-    }
-    for (const m of [-1,1]) {
-      b.box(casing,w*.21*m,h/2+1,face,.22,h-2,.18);
-      b.box(casing,face,h/2+1,w*.21*m,.18,h-2,.22);
-      if (id==='btc') {
-        b.box(0xcf9150,w*.35*m,h/2+1,face,.13,h-2,.19);
-        b.box(0xcf9150,face,h/2+1,w*.35*m,.19,h-2,.13);
-      }
-    }
-    if (id==='eth') for (const k of [-1,1]) {
-      b.beam(0x8187fc,[0,2.8,face],[k*w*.44,h*.55,face],.15);
-      b.beam(0xb9bcff,[0,h,face],[k*w*.44,h*.55,face],.15);
-    }
-  }
-  if(site) {
-    works(b,w,h,color);
-    return b.mesh();
-  }
-  if(down && !prime) {
-    for(const sign of [-1,1]) for(const slope of [-1,1]) {
-      b.box(0x93715b,0,1.16,sign*(w/2+.19),2.25,.2,.08,slope*.56);
-      b.box(0x87695a,sign*(w/2+.19),1.16,0,.09,.19,w-.7,0,0,slope*.3);
-    }
-  }
-  for (let i=0;i<(prime?5:2);i++) {
-    const d=w-i*.95;
-    b.box(casing,0,h+i*1.25,0,d,1.26,d);
-    b.box(color,0,h+.61+i*1.25,0,d+.05,.11,d+.05);
-  }
-  b.column(0xb8c3eb,0,h+3,0,.09,prime?13:6);
-  if (id==='eth') b.column(0x777bd0,0,h+(prime?8:4),0,w*.53,6,0,4,0,0,Math.PI/4);
-  b.box(0xff5a77,0,h+(prime?9.5:6),0,.25,.32,.25);
-  return b.mesh();
-}
-
-// The three cities and Launch Strip have floating markers. Lost Keys has the gate.
-function token(id:Ward['id']) {
-  const b=new Batch();
-  if (id==='btc') {
-    for (const [color,r,d] of [[0xce6a16,1.83,.36],[0xffc44b,1.79,.39],[0xf38b16,1.59,.42]]) {
-      b.column(color,0,0,0,r,d,1,40,0,Math.PI/2);
-    }
-    for (const side of [-1,1]) {
-      const z=.227*side;
-      for (const x of [-.28,.18]) b.box(0xfff2b5,x,0,z,.14,2.33,.06);
-      for (const y of [-.81,0,.81]) b.box(0xfff3c9,0,y,z,1.21,.18,.07);
-      b.box(0xfff3c9,-.39,0,z,.23,1.75,.07);
-      for (const y of [-.406,.406]) {
-        b.box(0xfff3c9,.6,y,z,.24,.65,.07);
-        for (const s of [-1,1]) b.box(0xfff3c9,.5,y+.29*s,z,.22,.35,.07,.72*s);
-      }
-      for (let i=0;i<28;i++) {
-        const a=tau*i/28;
-        b.box(0xffdc79,1.46*Math.sin(a),1.46*Math.cos(a),z,.036,.135,.055,-a);
-      }
-    }
-  } else if (id==='eth') {
-    b.column(0x9ea4ff,0,1,0,1.52,2,0,4);
-    b.column(0x7463da,0,-1,0,1.52,1.6,0,4,Math.PI);
-  } else if (id==='sol') {
-    for (const [i,color] of [0xaf48ff,0x56c6ff,0x27ffbd].entries()) {
-      b.box(color,0,i*.83-.83,0,3.15,.54,.33,(i===1?-1:1)*.15);
-    }
-  } else if (id==='launch') {
-    for (const r of [1,1.65]) for (let i=0;i<4;i++) {
-      const a=i*Math.PI/2;
-      b.box(r===1?0x00fbef:0xff54cb,r*Math.cos(a),r*Math.sin(a),0,.16,r*2,.28,a);
-    }
   }
   return b.mesh();
 }
@@ -295,6 +180,7 @@ export class CityScene {
   private view:GpuView | RasterView;
   private last?:Pulse;
   private memorial: Memorial;
+  private avenues=new Avenues();
   private dome?: Mesh;
   private width=0;
   private height=0;
@@ -302,19 +188,20 @@ export class CityScene {
   private hit = new Vector3();
   private boxes:Box3[] = [];
   private scenery:Mesh[]=[skyline()];
-  private skylineLots:{block:Block; index:number; era:Era}[]=[];
-  private projects=civic.lots.map(lot=>({
-    lot, panel:marquee(lot), index:0, stage:phase({tick:0},lot)
+  private skylineLots:{block:Block; index:number; distant:number; era:Era}[]=[];
+  private projects=civic.lots.map((lot,id)=>({
+    lot, id, panel:marquee(lot), index:0, stage:phase({tick:0},lot)
   }));
   private walkTime=0;
-  private signs = coinfall.wards.filter(w=>w.id!=='lost').map(w => {
+  private signs = coinfall.wards.filter((w): w is Ward & {id:Exclude<Ward['id'],'lost'>} => w.id!=='lost').map(w => {
     const x=w.x/1000, z=w.z/1000;
     const panel = new Panel(6.68,2.83,x,4.7,z-(w.kind==='city'?7.19:7),0,97);
-    const emblem = token(w.id);
+    const emblem = new Marker(w.id,districts);
+    emblem.position.set(x,7.68,z-1);
     const b=new Batch();
     for (const side of [-1,1]) b.box(tones[w.id],side*3.55,3.55,0,.23,7.1,.26);
     const bars = b.mesh();
-    bars.position.set(x,0,z-7.22);
+    bars.position.set(x,w.id==='launch'?3.11:0,z-7.22);
     billboard(panel,w);
     const taxi=w.kind==='city' ? shuttle(tones[w.id]) : undefined;
     const people:Resident[]=[];
@@ -325,18 +212,23 @@ export class CityScene {
     const floor=streets();
     const meshes=this.scenery;
     this.memorial = new Memorial(this.stage,state,world instanceof GpuView);
-    meshes.push(...this.memorial.meshes);
+    meshes.push(...this.memorial.meshes,...this.avenues.meshes);
+    this.stage.add(this.avenues.air);
     for (const p of this.projects) {
       p.stage=phase(state,p.lot);
+      this.avenues.illuminate(p.id,p.stage);
       p.index=meshes.push(arcade(p.lot,p.stage,p.panel))-1;
     }
     for (const block of coinfall.blocks) {
       const x=block.x/1000, z=block.z/1000;
       if (block.kind==='tower' || block.kind==='spire') {
-        const mesh=highrise(block,'Stable');
-        mesh.position.set(x,0,z);
-        mesh.userData.range=65;
-        this.skylineLots.push({block,index:meshes.push(mesh)-1,era:'Stable'});
+        const index=meshes.length;
+        for (const close of [true,false]) {
+          const mesh=highrise(block,'Stable',close);
+          mesh.position.set(x,0,z);
+          meshes.push(mesh);
+        }
+        this.skylineLots.push({block,index,distant:index+1,era:'Stable'});
       }
       const u=block.width/2000+.18,v=block.depth/2000+.18;
       const tall = block.kind!=='stone' || isPillar(x,z) ||
@@ -367,7 +259,6 @@ export class CityScene {
   private replace(index:number,mesh:Mesh) {
     const old=this.scenery[index];
     mesh.position.copy(old.position);
-    mesh.userData.range=old.userData.range;
     mesh.updateMatrixWorld();
     mesh.geometry.computeBoundingSphere();
     this.stage.remove(old);
@@ -395,7 +286,9 @@ export class CityScene {
         const district=pulse?.cities.find(c=>c.symbol.toLowerCase()===site.block.ward)?.settlement;
         if(!district || site.era===district.era) continue;
         site.era=district.era;
-        this.replace(site.index,highrise(site.block,site.era));
+        if (site.block.kind==='spire') this.avenues.power(site.block.ward,site.era);
+        this.replace(site.index,highrise(site.block,site.era,true));
+        this.replace(site.distant,highrise(site.block,site.era,false));
       }
       this.last=pulse;
       view.invalidate();
@@ -404,6 +297,7 @@ export class CityScene {
       const next=phase(state,p.lot);
       if(next===p.stage) continue;
       p.stage=next;
+      this.avenues.illuminate(p.id,next);
       this.replace(p.index,arcade(p.lot,next,p.panel));
     }
     for (const [key,actor] of avatars) {
@@ -430,7 +324,13 @@ export class CityScene {
     self.visible=distance>1.28;
     arm.at(self.visible ? distance : 0,camera.position);
     camera.rotation.set(-tilt+.075,-yaw,0,'YXZ');
-    const moving:(Mesh|Resident)[]=[];
+    for (const {index,distant} of this.skylineLots) {
+      const near=this.scenery[index];
+      const dx=near.position.x-camera.position.x, dz=near.position.z-camera.position.z;
+      near.visible=dx*dx+dz*dz<32*32;
+      this.scenery[distant].visible=!near.visible && dx*dx+dz*dz<92*92;
+    }
+    const moving:(Mesh|Resident|Marker)[]=[];
     this.walkTime=Math.min(state.tick/10+.1,Math.max(state.tick/10,this.walkTime+dt));
     for (const { w, emblem, bars, taxi, people } of this.signs) {
       const stats=pulse?.cities.find(c=>c.symbol.toLowerCase()===w.id);
@@ -454,9 +354,7 @@ export class CityScene {
       }
       const speed=stats ? .55+Math.min(3,stats.activity) : w.id==='launch' && pulse?.launch ? 3 : .7;
       const wave=time*speed;
-      emblem.position.set(w.x/1000,7.68+Math.sin(wave)*.24,w.z/1000-1);
-      emblem.rotation.y=w.id==='eth'?time*.7:.32*Math.sin(wave*.65);
-      if (w.id==='launch') emblem.rotation.z=wave*.48;
+      emblem.update(camera.position.distanceTo(emblem.position),time,wave);
       bars.scale.y=stats ? .28+stats.health/100*1.92 :
         w.id==='launch' && pulse?.launch ? 1.12+.66*Math.sin(wave) : .42;
       moving.push(emblem,bars);
@@ -470,8 +368,9 @@ export class CityScene {
     }
     this.dome?.position.copy(camera.position);
     this.memorial.animate(camera,state,time,dt,view instanceof GpuView);
+    this.avenues.air.animate(camera,time,view instanceof GpuView);
     if (view instanceof GpuView) view.interior(this.stage,camera);
-    else view.render(camera,[...avatars.values(),...moving,this.memorial.gate],[],this.memorial.air);
+    else view.render(camera,[...avatars.values(),...moving,this.memorial.gate],[],[this.memorial.air,this.avenues.air]);
   }
 
   dispose() { release(this.stage); }

@@ -10,13 +10,23 @@ You arrive facing north. Walk forward into the gold ring to scan Bitcoin Heights
 
 | District | Where to look | What to watch |
 | --- | --- | --- |
-| Bitcoin Heights | Center | Gold towers and the hovering Bitcoin emblem |
-| Ether Spires | Northwest | Faceted towers and a rotating diamond |
+| Bitcoin Heights | Center | A gold sunburst above the bank vault and a hovering coin |
+| Ether Spires | Northwest | Follow the mint diamond paving to the split crystal and violet towers |
 | Solana Quay | Northeast | Stacked terraces and colored bands |
 | Lost Keys | Southwest | A graveyard of fictional abandoned projects. A missing market feed never creates a grave |
-| Launch Strip | Southeast | Bright, hollow buildings you can walk through. A screen highlights a recent listing when one qualifies |
+| Launch Strip | Southeast | A toy rocket above the walk-through arcades. The screen highlights a recent listing when one qualifies |
 
 Step into each 3.2 m ring while grounded. The first five distinct stamps restore up to **25 HP** once per saved player. Normal survival drain continues while exploring. Bring supplies from the islands. **X** or **Exit** returns you to the spot you left. A saved session remembers both completed and unfinished surveys.
+
+## Street views
+
+These in-engine views show the streets with market data offline. Connected sessions show the latest available readings. See [Blender props](assets.md#district-markers) for the editable models.
+
+| Bitcoin Heights | Ether Spires |
+| --- | --- |
+| ![Brass towers, a coin and the circular vault](bitcoin-heights.jpg) | ![Violet towers and a rotating crystal over the mint-inlaid road](ether-spires.jpg) |
+| **Launch Strip** | **Mirage Mall after restoration** |
+| ![A rocket over the pink survey ring between the neon mall and the ruined Velvet Volt](launch-strip.jpg) | ![Green lamps and a vaulted greenhouse with a clear path through the centre](greenhouse.jpg) |
 
 ## Walk through Lost Keys
 

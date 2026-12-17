@@ -5,7 +5,7 @@ import {
 import type { Surface } from './raster.ts';
 
 type Wisp = { x: number; y: number; z: number; width: number; height: number;
-  r: number; g: number; b: number; seed: number; mist: boolean };
+  r: number; g: number; b: number; seed: number; mist: boolean; active: boolean; chase?: number; steady?: boolean };
 
 // Screen-facing soft quads, in metres. The CPU and GPU use the same centres,
 // additive colors, falloff and opaque depth test. No full-screen blur pass.
@@ -41,8 +41,15 @@ export class Air extends Mesh<BufferGeometry, ShaderMaterial> {
     this.wisps.push({
       x,y,z, width:size, height:mist ? .74 : size,
       r:mist ? 27 : jade ? 14 : 118, g:mist ? 50 : jade ? 102 : 57, b:mist ? 58 : jade ? 86 : 12,
-      seed:this.wisps.length * 3.81, mist
+      seed:this.wisps.length * 3.81, mist, active:true
     });
+  }
+
+  glow(x:number,y:number,z:number,size:number,rgb:readonly [number,number,number],chase?:number) {
+    const [r,g,b]=rgb;
+    const w:Wisp={x,y,z,width:size,height:size,r,g,b,seed:0,mist:false,active:true,steady:true,chase};
+    this.wisps.push(w);
+    return w;
   }
 
   // Allocate the WebGL batch once, after collecting emitters.
@@ -60,10 +67,18 @@ export class Air extends Mesh<BufferGeometry, ShaderMaterial> {
   }
 
   private place(w: Wisp, camera: PerspectiveCamera) {
+    if (!w.active) return 0;
     const t = this.time, s = w.seed;
     const x = w.mist ? w.x + 2.7*Math.sin(.33*t+s) : w.x;
     const y = w.mist ? w.y + .11*Math.cos(t*.65+s) : w.y;
     const depth = -this.point.set(x,y,w.z).applyMatrix4(camera.matrixWorldInverse).z;
+    if (w.steady) {
+      const d=this.point.length();
+      if (depth<1 || d>=34 || Math.abs(this.point.x)>depth/camera.projectionMatrix.elements[0]+w.width ||
+          Math.abs(this.point.y)>depth/camera.projectionMatrix.elements[5]+w.height) return 0;
+      const beat=w.chase===undefined ? 1 : .18+.82*(.5+.5*Math.cos(t*4-w.chase))**3;
+      return beat*Math.min(1,(depth-1)*.43,(34-d)*.17);
+    }
     const pulse = w.mist ? .72+.22*Math.sin(t*.77+s) :
       .94+.19*Math.sin(12*t+s)+.14*Math.sin(23*t+2*s);
     const amount = Math.min(1, (depth-.45)/(w.mist ? 4 : 1), (29-depth)*.2);
@@ -96,18 +111,18 @@ export class Air extends Mesh<BufferGeometry, ShaderMaterial> {
     const f = camera.projectionMatrix.elements[5] * height / 2;
     for (const w of this.wisps) {
       const strength = this.place(w,camera);
-      if (!strength) continue;
+      if (strength<.01) continue;
       const iz = -1/this.point.z, scale = f*iz;
       const cx = width/2 + this.point.x*scale, cy = height/2 - this.point.y*scale;
       const rx = w.width*scale, ry = w.height*scale;
-      const endX = Math.min(width, Math.ceil(cx+rx)), endY = Math.min(height, Math.ceil(cy+ry));
+      const endY=Math.min(height,Math.ceil(cy+ry)), inv=1/(rx*rx);
       for (let y=Math.max(0,Math.ceil(cy-ry)); y<endY; y++) {
         const band = 1-((y-cy)/ry)**2;
-        for (let x=Math.max(0,Math.ceil(cx-rx)); x<endX; x++) {
+        const span=rx*Math.sqrt(band), endX=Math.min(width,Math.ceil(cx+span));
+        for (let x=Math.max(0,Math.ceil(cx-span)); x<endX; x++) {
           const i = y*width+x;
           if (iz <= depth[i]) continue;
-          const a = band-((x-cx)/rx)**2;
-          if (a <= 0) continue;
+          const a = band-(x-cx)*(x-cx)*inv;
           const c = pixels[i], gain = a*a*strength;
           const r = Math.min(255,(c&255)+gain*w.r), g = Math.min(255,((c>>8)&255)+gain*w.g);
           const b = Math.min(255,((c>>16)&255)+gain*w.b);

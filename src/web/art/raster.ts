@@ -264,7 +264,7 @@ export class RasterView implements WorldView {
     this.last.identity();
   }
 
-  render(camera: PerspectiveCamera, actors: Iterable<Object3D>, crates: Iterable<Mesh>, air?: Air) {
+  render(camera: PerspectiveCamera, actors: Iterable<Object3D>, crates: Iterable<Mesh>, air: readonly Air[] = []) {
     this.near = camera.near;
     camera.updateMatrixWorld();
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -307,7 +307,7 @@ export class RasterView implements WorldView {
         }
       });
     }
-    air?.rasterize(camera, out);
+    for (const batch of air) batch.rasterize(camera, out);
     this.context.putImageData(this.image, 0, 0);
   }
 
