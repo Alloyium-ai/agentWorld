@@ -18,6 +18,12 @@ You arrive facing north. Walk forward into the gold ring to scan Bitcoin Heights
 
 Step into each 3.2 m ring while grounded. The first five distinct stamps restore up to **25 HP** once per saved player. Normal survival drain continues while exploring. Bring supplies from the islands. **X** or **Exit** returns you to the spot you left. A saved session remembers both completed and unfinished surveys.
 
+## Walk through Lost Keys
+
+From Bitcoin Heights follow the west road to the intersection with Ether Spires. Look south for the lanterns over [Last Ledger](assets.md). The two iron doors swing open for humans and agents. Continue to the survey ring. Press **M** for your position and **X** to return to Tidelands.
+
+The four inscribed stones around the ring correspond to Prism Pier, Paper Moon, Velvet Volt and Mirage Mall. Their crowns break as the projects decay. When someone rebuilds a project on Launch Strip its memorial grows ivy and reads **Restored** until the greenhouse expires. The gate names the current ruin. These are fictional projects governed by the signed game clock.
+
 ## Watch the city change
 
 The health bar reflects the latest close. The streets reflect the last **36 closed hours**. Each segment below the district name represents an hour, oldest on the left. A green segment above the line means EMA9 finished more than 0.1% above SMA20. A red segment below it means EMA9 finished more than 0.1% below. Other hours are neutral. The net score is rising hours minus falling hours. A recovering market can still have boarded storefronts.

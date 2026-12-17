@@ -6,7 +6,7 @@ import type { Surface } from './raster.ts';
 // Cache the CPU image until its content changes, even while the camera turns.
 export class Panel extends Mesh<PlaneGeometry, MeshBasicMaterial> {
   readonly ctx: CanvasRenderingContext2D;
-  private pixels?: Uint32Array;
+  private samples = new Map<number, { image: Uint32Array; cols: number; rows: number }>();
   private readonly transform = new Matrix4();
   private readonly corner = new Vector3();
 
@@ -30,7 +30,30 @@ export class Panel extends Mesh<PlaneGeometry, MeshBasicMaterial> {
     draw(c, c.canvas.width, c.canvas.height);
     c.restore();
     this.material.map!.needsUpdate = true;
-    this.pixels = undefined;
+    this.samples.clear();
+  }
+
+  // At a distance a single pixel can span several strokes of a letter.
+  // Cache reduced copies on demand to keep small signs stable while panning.
+  private sample(projected: number) {
+    const {width, height} = this.ctx.canvas;
+    const level = Math.min(4, Math.max(0, Math.floor(Math.log2(height / projected))));
+    const cached = this.samples.get(level);
+    if (cached) return cached;
+    const cols = Math.max(1,width >> level), rows = Math.max(1,height >> level);
+    let ctx = this.ctx;
+    if (level) {
+      const canvas = document.createElement('canvas');
+      canvas.width = cols;
+      canvas.height = rows;
+      ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this.ctx.canvas, 0,0,cols,rows);
+    }
+    const image = new Uint32Array(ctx.getImageData(0,0,cols,rows).data.buffer);
+    const sample = {image, cols, rows};
+    this.samples.set(level, sample);
+    return sample;
   }
 
   // Transform camera rays into this panel's local space, intersect z=0
@@ -38,7 +61,6 @@ export class Panel extends Mesh<PlaneGeometry, MeshBasicMaterial> {
   rasterize(camera: PerspectiveCamera, surface: Surface) {
     const {width: w, height: h, pixels, depth} = surface;
     const {width, height} = this.geometry.parameters;
-    const {width: cols, height: rows} = this.ctx.canvas;
     const m = this.transform.copy(this.matrixWorld).invert().multiply(camera.matrixWorld).elements;
     if (m[14] <= 0) return;
     let x0=w, y0=h, x1=0, y1=0;
@@ -50,7 +72,7 @@ export class Panel extends Mesh<PlaneGeometry, MeshBasicMaterial> {
     }
     x0=Math.max(0,x0); y0=Math.max(0,y0); x1=Math.min(w,x1); y1=Math.min(h,y1);
     if (x0>=x1 || y0>=y1) return;
-    const image = this.pixels ??= new Uint32Array(this.ctx.getImageData(0,0,cols,rows).data.buffer);
+    const {image,cols,rows} = this.sample(y1-y0);
     const f = 2/(h*camera.projectionMatrix.elements[5]);
     const u0 = (x0+.5-w/2)*f;
     for (let y=y0; y<y1; y++) {

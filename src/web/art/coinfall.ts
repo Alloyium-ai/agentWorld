@@ -3,13 +3,15 @@ import {
   PerspectiveCamera, PlaneGeometry, Ray, Scene, SRGBColorSpace, Vector3
 } from 'three';
 import { coinfall, type Ward } from '../../core/coinfall.ts';
-import { civic, phase, ruinedLot } from '../../core/civic.ts';
+import { civic, phase } from '../../core/civic.ts';
 import type { State } from '../../core/types.ts';
 import type { Era, Pulse } from '../../markets/coinfall.ts';
 import { arcade, derelict, marquee, Resident, works } from './city-life.ts';
 import { Avatar } from './actors.ts';
 import { Batch, release, seeded } from './geometry.ts';
-import { contactShadow } from './landscape.ts';
+import { contactShadow, sky } from './landscape.ts';
+import { isPillar, west, center } from './ledger.ts';
+import { Memorial, memorialFloor } from './memorial.ts';
 import { Panel } from './panel.ts';
 import { RasterView } from './raster.ts';
 import { GpuView, type WorldView } from './view.ts';
@@ -89,6 +91,7 @@ function streets() {
     shade.addColorStop(0,'#030617'); shade.addColorStop(1,'#03061700');
     c.fillStyle=shade; c.fillRect(x-r,z-r,r*2,r*2);
   }
+  memorialFloor(c);
   const t=new CanvasTexture(map);
   t.colorSpace=SRGBColorSpace; t.anisotropy=4;
   const floor=new Mesh(new PlaneGeometry(128,128),new MeshBasicMaterial({map:t}));
@@ -203,32 +206,7 @@ function highrise(block:Block, era:Era) {
   return b.mesh();
 }
 
-function ruins() {
-  const b = new Batch(), rng=seeded(127);
-  for (const r of coinfall.blocks.filter(b=>b.kind==='stone')) {
-    const x=r.x/1000,z=r.z/1000, h=.84+rng()*.9;
-    const stone = rng()<.5 ? 0x75868b : 0x546575;
-    b.box(0x394550,x,.15,z,1.65,.3,1.02);
-    b.box(stone,x,h*.5+.23,z,1.18,h,.54,rng()*.19-.1);
-    b.box(stone,x,h+.22,z,.89,.4,.5,Math.PI/4);
-    b.box(0x263545,x,h*.6+.21,z, .74,.4,.59);
-    b.box(0xb7ccc1,x,h*.6+.21,z, .42,.05,.6);
-    b.column(0xf9cf85,x+.43,.41,z+.36,.066,.24);
-    b.rock(0xffb33d,x+.43,.59,z+.36,.05,.12,.05);
-  }
-  for (const sign of [-1,1]) for (const z of [8,27]) {
-    const x=-36+sign*13;
-    b.beam(0x4b4652,[x,0,z],[x+.36,4.8,z],.43);
-    for(const s of [-1,1]) {
-      b.beam(0x4b4652,[x+.23,2.4,z],[x+2*s,4,z+s],.22);
-      b.beam(0x4b4652,[x+2*s,4,z+s],[x+1.9*s,5,z+s],.15);
-      b.beam(0x4b4652,[x+.32,4,z],[x+s,6.2,z-.27],.17);
-    }
-  }
-  return b.mesh();
-}
-
-// Each district has a floating sculptural marker above its survey ring.
+// The three cities and Launch Strip have floating markers. Lost Keys has the gate.
 function token(id:Ward['id']) {
   const b=new Batch();
   if (id==='btc') {
@@ -261,10 +239,6 @@ function token(id:Ward['id']) {
       const a=i*Math.PI/2;
       b.box(r===1?0x00fbef:0xff54cb,r*Math.cos(a),r*Math.sin(a),0,.16,r*2,.28,a);
     }
-  } else {
-    b.box(0x607381,0,0,0,2.1,2.65,.35);
-    b.box(0xb8d5ca,0,.4,0,1.23,.2,.46);
-    b.box(0xb8d5ca,0,.15,0,.2,1.49,.46);
   }
   return b.mesh();
 }
@@ -283,7 +257,7 @@ function shuttle(tint:number) {
   return b.mesh();
 }
 
-function billboard(panel:Panel, w:Ward, pulse?:Pulse, memorial?:string) {
+function billboard(panel:Panel, w:Ward, pulse?:Pulse) {
   const stat = pulse?.cities.find(c => c.symbol.toLowerCase()===w.id);
   const neon = accent(w.id);
   const newCoin = pulse?.launch;
@@ -305,11 +279,11 @@ function billboard(panel:Panel, w:Ward, pulse?:Pulse, memorial?:string) {
       c.fillText('24H '+(stat.change>0?'+':'')+stat.change.toFixed(2)+'%   /   '+
         (stat.settlement?.era.toUpperCase() ?? 'USD'),29,H-21);
     } else {
-      const grave=w.id==='lost', strip=w.id==='launch';
-      c.fillText(grave?(memorial?'IN MEMORY OF':'NEW ROOTS'):strip && newCoin ? newCoin.symbol+'   +'+newCoin.change.toFixed(1)+'%' :
+      const strip=w.id==='launch';
+      c.fillText(strip && newCoin ? newCoin.symbol+'   +'+newCoin.change.toFixed(1)+'%' :
         strip && newCoin===null?'QUIET MARKET':'SIGNAL OFFLINE',29,154,W-58);
       c.fillStyle=neon; c.font='bold 31px monospace';
-      c.fillText(grave?(memorial?.toUpperCase() ?? 'GREENHOUSE OPEN'):strip?'NEW LISTINGS    /    24H':'WAITING FOR CLOSED HOURS',29,H-38,W-58);
+      c.fillText(strip?'NEW LISTINGS    /    24H':'WAITING FOR CLOSED HOURS',29,H-38,W-58);
     }
   });
 }
@@ -320,19 +294,20 @@ export class CityScene {
   private stage = new Scene();
   private view:GpuView | RasterView;
   private last?:Pulse;
-  private memorial?:string;
+  private memorial: Memorial;
+  private dome?: Mesh;
   private width=0;
   private height=0;
   private ray = new Ray();
   private hit = new Vector3();
   private boxes:Box3[] = [];
-  private scenery:Mesh[]=[skyline(),ruins()];
+  private scenery:Mesh[]=[skyline()];
   private skylineLots:{block:Block; index:number; era:Era}[]=[];
   private projects=civic.lots.map(lot=>({
     lot, panel:marquee(lot), index:0, stage:phase({tick:0},lot)
   }));
   private walkTime=0;
-  private signs = coinfall.wards.map(w => {
+  private signs = coinfall.wards.filter(w=>w.id!=='lost').map(w => {
     const x=w.x/1000, z=w.z/1000;
     const panel = new Panel(6.68,2.83,x,4.7,z-(w.kind==='city'?7.19:7),0,97);
     const emblem = token(w.id);
@@ -349,6 +324,8 @@ export class CityScene {
   constructor(world:WorldView, state:State) {
     const floor=streets();
     const meshes=this.scenery;
+    this.memorial = new Memorial(this.stage,state,world instanceof GpuView);
+    meshes.push(...this.memorial.meshes);
     for (const p of this.projects) {
       p.stage=phase(state,p.lot);
       p.index=meshes.push(arcade(p.lot,p.stage,p.panel))-1;
@@ -362,13 +339,20 @@ export class CityScene {
         this.skylineLots.push({block,index:meshes.push(mesh)-1,era:'Stable'});
       }
       const u=block.width/2000+.18,v=block.depth/2000+.18;
-      this.boxes.push(new Box3(new Vector3(x-u,0,z-v),new Vector3(x+u,block.kind==='stone'?1.8:26,z+v)));
+      const tall = block.kind!=='stone' || isPillar(x,z) ||
+        (Math.abs(x-west)===13 && Math.abs(z-center)>=6);
+      this.boxes.push(new Box3(new Vector3(x-u,0,z-v),new Vector3(x+u,tall ? 26 : 2.24,z+v)));
     }
     const sun=new DirectionalLight(0xffe2c3,2.6);
     sun.position.set(25,64,28);
     this.stage.background=new Color(0x352f62);
+    if (world instanceof GpuView) {
+      this.dome = sky(true);
+      this.dome.scale.setScalar(.4);
+      this.stage.add(this.dome);
+    }
     this.stage.fog=new FogExp2(0x574575,.016);
-    const panels=[...this.signs,...this.projects].map(s=>s.panel);
+    const panels=[...this.signs,...this.projects].map(s=>s.panel).concat(this.memorial.panels);
     this.stage.add(sun,new HemisphereLight(0xf5eaff,0x8d86cd,2.1),floor,...meshes,...panels);
     for (const {emblem,bars,taxi} of this.signs) {
       this.stage.add(emblem,bars);
@@ -404,10 +388,9 @@ export class CityScene {
       camera.fov=Math.min(91,Math.max(62,2*Math.atan(.48/camera.aspect)*180/Math.PI));
       camera.updateProjectionMatrix();
     }
-    const memorial=ruinedLot(state)?.name;
-    if (this.last!==pulse || this.memorial!==memorial) {
-      for (const {w,panel} of this.signs) billboard(panel,w,pulse,memorial);
-      this.memorial=memorial;
+    if (this.memorial.update(state)) view.invalidate();
+    if (this.last!==pulse) {
+      for (const {w,panel} of this.signs) billboard(panel,w,pulse);
       for(const site of this.skylineLots) {
         const district=pulse?.cities.find(c=>c.symbol.toLowerCase()===site.block.ward)?.settlement;
         if(!district || site.era===district.era) continue;
@@ -485,8 +468,10 @@ export class CityScene {
         moving.push(taxi);
       }
     }
+    this.dome?.position.copy(camera.position);
+    this.memorial.animate(camera,state,time,dt,view instanceof GpuView);
     if (view instanceof GpuView) view.interior(this.stage,camera);
-    else view.render(camera,[...avatars.values(),...moving],[]);
+    else view.render(camera,[...avatars.values(),...moving,this.memorial.gate],[],this.memorial.air);
   }
 
   dispose() { release(this.stage); }

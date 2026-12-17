@@ -7,6 +7,7 @@ RUN --mount=type=secret,id=npm_ca \
     if [ -r /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi && \
     npm ci --ignore-scripts --no-audit --no-fund
 COPY src/ ./src/
+COPY scripts/build.ts scripts/prop.ts ./scripts/
 RUN npm run build && npm prune --offline --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM ${NODE_BASE}

@@ -6,9 +6,10 @@ import type { Terrain } from '../../core/types.ts';
 import { Batch, seeded } from './geometry.ts';
 import { pine } from './settlement.ts';
 
-export function sky() {
+export function sky(twilight = false) {
   const material = new ShaderMaterial({
     side: BackSide, depthWrite: false,
+    defines: twilight ? { TWILIGHT: 1 } : {},
     vertexShader: `
       varying vec3 direction;
       void main() {
@@ -19,12 +20,23 @@ export function sky() {
       varying vec3 direction;
       void main() {
         vec3 ray = normalize(direction);
+        #ifdef TWILIGHT
+        vec3 color = mix(vec3(.61,.145,.26), vec3(.014,.010,.075), smoothstep(-.04,.47,ray.y));
+        vec2 grid = ray.xz / max(.05, ray.y) * 18.;
+        float star = fract(sin(dot(floor(grid), vec2(18.41,43.78))) * 4981.);
+        float edge = length(fract(grid)-.5);
+        color += smoothstep(.958,1.,star) * (1.-smoothstep(0.,.17,edge)) * smoothstep(.14,.5,ray.y);
+        float moon = length(ray - normalize(vec3(-.52, .32, 1.)));
+        color += vec3(.47,.39,.15) * exp(-moon*10.);
+        color = mix(color, vec3(1.,.87,.58), 1.-smoothstep(.055,.058,moon));
+        #else
         float altitude = smoothstep(0., .46, ray.y);
         vec3 morning = mix(vec3(1., .773, .446), vec3(.324, .708, .782), smoothstep(.0, .21, ray.y));
         vec3 color = mix(morning, vec3(.093, .363, .693), altitude);
         float sun = length(ray - normalize(vec3(.438, .188, -1.)));
         color += vec3(.77, .399, .114) * exp(-sun * 6.);
         color = mix(color, vec3(1., .98, .766), 1. - smoothstep(.042, .044, sun));
+        #endif
         gl_FragColor = vec4(color, 1.);
         #include <colorspace_fragment>
       }`

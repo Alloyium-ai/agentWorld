@@ -41,6 +41,8 @@ These instructions apply to the whole repository.
 2. Identify the requirement, ambiguity or experiment your patch addresses. Read the relevant [architecture decision](docs/architecture.md). Distinguish proposals from implemented behavior.
 3. Keep the Pinefall pilot and the Tidelands map compatible with their own saves and replays. Keep changes focused on the relevant issue and preserve other clients. Do not introduce mandatory cloud services or model dependencies.
 
+For a 3D asset contribution, follow the [Blender workflow](docs/assets.md). Include editable source, the GLB, provenance and a procedural fallback. Check both renderers and the headless replay with `node --test test/props.test.ts`.
+
 ## Where to work
 
 | Change | Review together |

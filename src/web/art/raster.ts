@@ -1,3 +1,4 @@
+import type { Air } from './air.ts';
 import type { Panel } from './panel.ts';
 import type { WorldView } from './view.ts';
 import {
@@ -263,7 +264,7 @@ export class RasterView implements WorldView {
     this.last.identity();
   }
 
-  render(camera: PerspectiveCamera, actors: Iterable<Object3D>, crates: Iterable<Mesh>) {
+  render(camera: PerspectiveCamera, actors: Iterable<Object3D>, crates: Iterable<Mesh>, air?: Air) {
     this.near = camera.near;
     camera.updateMatrixWorld();
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -282,7 +283,9 @@ export class RasterView implements WorldView {
           continue;
         this.mesh(mesh, this.scene, false);
       }
-      for (const panel of this.panels) panel.rasterize(camera, this.scene);
+      for (const panel of this.panels) {
+        if (this.frustum.intersectsObject(panel)) panel.rasterize(camera, this.scene);
+      }
     }
     const out = this.current;
     out.pixels.set(this.scene.pixels);
@@ -304,6 +307,7 @@ export class RasterView implements WorldView {
         }
       });
     }
+    air?.rasterize(camera, out);
     this.context.putImageData(this.image, 0, 0);
   }
 
@@ -424,10 +428,12 @@ export class RasterView implements WorldView {
     const { width, height, pixels, depth } = this.scene;
     const m = camera.matrixWorld.elements;
     const f = camera.projectionMatrix.elements[5] * height * 0.5;
-    this.sun.set(0.438, 0.188, -1).multiplyScalar(100).add(camera.position).project(camera);
+    if (this.night) this.sun.set(-.52,.32,1);
+    else this.sun.set(.438,.188,-1);
+    this.sun.multiplyScalar(100).add(camera.position).project(camera);
     const sunX = ((this.sun.x + 1) * width) / 2,
       sunY = ((1 - this.sun.y) * height) / 2;
-    const radius = f * 0.049;
+    const radius = f * (this.night ? .059 : .049);
     const side = this.side;
     const s = this.scale;
     depth.fill(0);
@@ -467,11 +473,12 @@ export class RasterView implements WorldView {
             depth[i] = z;
           }
         }
-      } else if (!this.night && this.sun.z < 1 && Math.abs(y - sunY) < radius * 5) {
+      } else if (this.sun.z < 1 && Math.abs(y - sunY) < radius * 5) {
         const stop = Math.min(width, Math.ceil(sunX + radius * 5));
         for (let x = Math.max(0, Math.floor(sunX - radius * 5)); x < stop; x++) {
           const r = ((x - sunX) ** 2 + (y - sunY) ** 2) / (radius * radius);
-          pixels[row + x] = mix(sky, rgba(255, 252, 205), r <= 1 ? 1 : Math.max(0, 0.7 / (1 + r * 0.1) - 0.2));
+          const glow = this.night ? .5/(1+r*.24)-.071 : .7/(1+r*.1)-.2;
+          pixels[row + x] = mix(sky, this.night ? rgba(255, 239, 198) : rgba(255, 252, 205), r <= 1 ? 1 : Math.max(0,glow));
         }
       }
     }
