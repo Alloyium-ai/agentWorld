@@ -1,3 +1,5 @@
+import type { Gardens, Lot } from './civic.ts';
+
 // World coordinates use integer millimetres. +Y is up and north is -Z.
 export type Point = { x: number; z: number };
 export type Supply = 'water' | 'food' | 'medkit';
@@ -42,7 +44,7 @@ export type Player = Point & {
   survey?: string[];
   wood?: number; harvesting?: { target: string; finish: number };
 };
-export type State = { forest?: Record<string, number>; tick: number; players: Player[]; loot: Loot[] };
+export type State = { forest?: Record<string, number>; gardens?: Gardens; tick: number; players: Player[]; loot: Loot[] };
 export type Action =
   | { type: 'move'; dx: number; dz: number; pace?: Pace }
   | { type: 'jump'; power: JumpPower; dx: number; dz: number; pace?: Pace }
@@ -50,6 +52,7 @@ export type Action =
   | { type: 'take'; target: string }
   | { type: 'visit'; destination: 'kai-v1' | 'coinfall-v1' | 'street' }
   | { type: 'deliver' }
+  | { type: 'rebuild'; site: Lot['id'] }
   | { type: 'use'; item: Supply };
 export type Input =
   | { type: 'join'; id: string; name: string; kind: Player['kind'] }

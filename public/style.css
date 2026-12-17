@@ -598,16 +598,34 @@ body:not(.indoors) #exitLounge,
 #cityBar { height:5px; background:#323651; border-radius:6px; overflow:hidden; margin:7px 0; }
 #cityBar i { display:block; height:100%; background:var(--city); transition:width .3s; }
 #cityStat { color:#dcdeed; }
+#urbanLife { color:var(--city); font-weight:bold; margin-top:8px; white-space:pre-line; line-height:1.45; }
+#trendHours { height:14px; display:flex; align-items:center; gap:1px; margin-top:5px; }
+#trendHours i { background:#606981; height:2px; flex:1; border-radius:1px; }
+#trendHours .rise { background:#77ebbe; height:8px; align-self:flex-start; }
+#trendHours .fall { background:#ff9489; height:8px; align-self:flex-end; }
+#civicClock { font: bold .94em var(--mono); margin-top:4px; }
+#restore { margin:8px 0 0; border:1px solid #71ffbc; background:#235b4c; color:#e6fff7; font-size:1em;
+  width:100%; padding:8px 3px; height:auto; font-weight:bold; }
+#restore:hover { background:#307b65; }
 #survey { font-weight:bold; border-top:1px solid #ffffff22; margin-top:9px; padding-top:8px; }
+#projectNews { color:#bbe4d1; font-size:.94em; margin-top:5px; }
 .coinfall #map { display:block; width:150px; border-color:#24253e; }
 .coinfall #map .north { display:none; }
 .coinfall #interact { border-color:#8b96bd; color:#ebe6ff; }
 .coinfall #guide { background:#11152a; }
-.coinfall #destination { color:#dfdef2; font-size:13px; }
+.coinfall #destination { color:#dfdef2; font-size:12px; }
 #cityGuide { font-variant-numeric:tabular-nums; }
 #cityGuide > div { padding:7px 10px; background:#ffffff08; border-left:2px solid var(--city); margin-bottom:6px; border-radius:6px; }
 #cityGuide strong { display:block; font-size:14px; color:var(--city); }
 #cityGuide span { white-space:pre-line; display:block; font-size:12px; color:#d7d9e9; }
+.coinfall dialog.islands:has(#valley:not([hidden])) { width:min(95vw,900px); }
+@media(min-width:761px) {
+  .coinfall dialog.islands #valley { grid-template-columns:minmax(0,1fr) 300px; }
+  .coinfall #cityGuide > div { padding:5px 9px; margin-bottom:4px; }
+  .coinfall #cityGuide span { line-height:1.24; }
+  .coinfall #destination { margin:5px 0 0; }
+}
+.coinfall #cityGuide .site { font: bold 12px var(--mono); margin-top:3px; display:flex; justify-content:space-between; }
 @media(max-width:740px), (max-height:560px) {
   #cityTravel { padding:0 8px; font-size:12px; }
   #cityTravel kbd { display:none; }
@@ -623,5 +641,5 @@ body:not(.indoors) #exitLounge,
   .coinfall #performance { top:calc(var(--top) + 33px); }
 }
 @media(max-height:435px) {
-  .coinfall #map, .coinfall #cityStat { display:none; }
+  .coinfall #map, .coinfall #cityStat, #projectNews { display:none; }
 }

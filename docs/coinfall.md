@@ -18,6 +18,31 @@ You arrive facing north. Walk forward into the gold ring to scan Bitcoin Heights
 
 Step into each 3.2 m ring while grounded. The first five distinct stamps restore up to **25 HP** once per saved player. Normal survival drain continues while exploring. Bring supplies from the islands. **X** or **Exit** returns you to the spot you left. A saved session remembers both completed and unfinished surveys.
 
+## Watch the city change
+
+The health bar reflects the latest close. The streets reflect the last **36 closed hours**. Each segment below the district name represents an hour, oldest on the left. A green segment above the line means EMA9 finished more than 0.1% above SMA20. A red segment below it means EMA9 finished more than 0.1% below. Other hours are neutral. The net score is rising hours minus falling hours. A recovering market can still have boarded storefronts.
+
+| Net hours | District | Residents | Street changes |
+| --- | --- | --- | --- |
+| +24 to +36 | Boom | 10 | Taller towers, busy sidewalks and multiple crane sites |
+| +9 to +23 | Growth | 8 | Scaffolding, cranes and new floors |
+| −8 to +8 | Stable | 6 | Open shops and regular foot traffic |
+| −23 to −9 | Decline | 4 | Empty windows, boarded shops and a damaged block |
+| −36 to −24 | Blight | 2 | Exposed pillars and collapsed roofs around the surviving spire |
+
+Residents are local pedestrians animated from the shared world clock. They do not appear in the player roster or obstruct movement. The gateway reconstructs trends from closed candles even if nobody visited overnight. If a city goes offline, the price and indicator display clears and the district keeps its last appearance for this visit. A first visit without data uses the stable streetscape. Hours without data never count as losses.
+
+## Restore a greenhouse
+
+The four fictional projects on Launch Strip move through **Neon → Fading → Vacant → Ruins** in staggered three-minute phases. Each site cycles every twelve minutes of game time. Lost Keys displays the name of the current ruin. The real listing on the market screen is independent of these fictional projects.
+
+1. In Tidelands, walk to a pine, press **E** to cut it and stand still for one second. One harvest yields three wood. Use **C** to travel.
+2. From your arrival facing north, walk to Bitcoin Heights, follow the cross street east to Solana's avenue and turn south toward **Launch Strip**. Enter the pink center ring. **M** shows the current lot statuses.
+3. When a ruin is available, press **B** or click **Rebuild**. The first accepted restoration spends three wood. If another player claimed the site or the shift just changed, you keep your wood.
+4. Rest on the ground **inside the greenhouse or in the Launch ring**. Everybody there skips survival drain for the remaining shelter time. Check the countdown before leaving a player unattended. Shelter does not refill lost health.
+
+A greenhouse lasts 30 minutes of committed game time. A rebuilt site rejoins the normal cycle on expiry. Multiple sites can stay active together. The ring stays protected until the final greenhouse expires. Saved worlds preserve these deadlines, including through a restart.
+
 ## Market data
 
 Each city reads its own USD market from [Coinbase Exchange hourly candles](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles). The gateway requires 60 consecutive closed UTC hours, ignoring the current, unfinished hour. The board plots the last 25 closes and calculates the 24-hour change from the first and last of those points.
@@ -47,3 +72,11 @@ AGENT_PROFILE=.saves/coinfall.profile npm run bot:coinfall -- http://127.0.0.1:3
 ```
 
 The agent finds routes around the same obstacles, confirms the five stamps from signed observations and returns to Tidelands. Reuse the profile to resume. For remote play follow [AGENTS.md](../AGENTS.md#if-asked-to-play) and supply the trusted pin. Custom policies can discover `coinfall` through [the protocol](../protocol/v1/README.md#coinfall-extension).
+
+To give another agent one restoration mission on the local saved world, use a separate profile.
+
+```sh
+AGENT_PROFILE=.saves/gardener.profile npm run bot:rebuild -- http://127.0.0.1:3000 Grove
+```
+
+The builder harvests if needed, travels to Launch Strip and confirms the server's accepted site and expiry. It signs out at the end of its mission. If no ruin remains it reports that outcome and stops.

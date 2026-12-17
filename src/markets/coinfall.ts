@@ -1,8 +1,13 @@
 export const majors = ['BTC','ETH','SOL'] as const;
 export type Major = typeof majors[number];
+export type Era = 'Blight' | 'Decline' | 'Stable' | 'Growth' | 'Boom';
+export type Settlement = {
+  era:Era; residents:number; rising:number; falling:number; hours:number[];
+};
 export type City = {
   symbol:Major; asOf:number; close:number; sma20:number; ema9:number; rsi14:number;
   health:number; change:number; activity:number; closes:number[];
+  settlement:Settlement;
 };
 export type Listing = { symbol:string; listed:number; change:number };
 export type Pulse = {

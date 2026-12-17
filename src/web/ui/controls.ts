@@ -162,6 +162,7 @@ export class Controls {
     if (code === 'KeyX' && this.self?.room) this.request({ type: 'visit', destination: 'street' });
     if (code === 'KeyC' && this.self?.wood !== undefined && !this.self.room) this.request({ type:'visit', destination:'coinfall-v1' });
     if (code === 'KeyR') this.roll();
+    if (code === 'KeyB' && this.self?.room?.id==='coinfall-v1') this.display.rebuild(this.request);
     if (code === 'KeyE') this.display.interact(this.request);
     if (/^Digit[123]$/.test(code)) this.request({ type: 'use', item: items[Number(code.slice(-1)) - 1] });
   }

@@ -1,5 +1,6 @@
 import { regionAt, shelterAt } from '../core/islands.ts';
 import { coinfall } from '../core/coinfall.ts';
+import { atLaunch, civic, ruinedLot } from '../core/civic.ts';
 import { motion } from '../core/motion.ts';
 import type { Action, Loot, Player, Point, State, Supply, Terrain } from '../core/types.ts';
 
@@ -116,11 +117,62 @@ export interface Policy {
   decide(state: State, selfId: string): Action | null;
 }
 
-export class Surveyor implements Policy {
-  private trails = new TrailMap({ radius:coinfall.halfWidth, halfDepth:coinfall.halfDepth,
+function cityStreets() {
+  return new TrailMap({ radius:coinfall.halfWidth, halfDepth:coinfall.halfDepth,
     obstacles:coinfall.blocks, reach:coinfall.scanRadius-750 });
-  private target?:typeof coinfall.wards[number];
+}
+
+class Runner {
+  private target?:Point;
   private path:Point[]=[];
+
+  towards(p:Player,goal:Point,trails:TrailMap):Action {
+    if (this.target!==goal || !this.path.length || !trails.clear(p,this.path.at(-1)!)) {
+      this.target=goal;
+      this.path=trails.route(p,goal) ?? [];
+    }
+    while (this.path.length && distance(p,this.path.at(-1)!)<100) this.path.pop();
+    const visible=this.path.findIndex(point=>trails.clear(p,point));
+    if (visible>=0) this.path.length=visible+1;
+    const next=this.path.at(-1) ?? goal;
+    const scale=100/Math.max(distance(p,next),motion.paces.run);
+    return { type:'move',pace:'run',dx:Math.round((next.x-p.x)*scale),dz:Math.round((next.z-p.z)*scale) };
+  }
+}
+
+/** One tree funds one greenhouse. Never spend timber in the survey policy. */
+export class Builder implements Policy {
+  private runner=new Runner();
+  private launch=coinfall.wards.find(w=>w.id===civic.ring)!;
+  private city=cityStreets();
+  private island:TrailMap;
+  private terrain:Terrain;
+
+  constructor(terrain:Terrain) {
+    this.terrain=terrain;
+    this.island=new TrailMap(terrain);
+  }
+
+  decide(state:State,selfId:string): Action | null {
+    const p=state.players.find(player=>player.id===selfId), site=ruinedLot(state);
+    if (!site || !p || !state.forest || p.wood===undefined || !p.grounded || p.harvesting || p.rollTicks) return null;
+    if (p.room && (p.wood<civic.wood || p.room.id!==coinfall.id)) return {type:'visit',destination:'street'};
+    if (p.wood<civic.wood) {
+      const trees=this.terrain.obstacles.filter(b=>b.kind==='pine' && !(state.forest![b.id]>state.tick));
+      const tree=trees.sort((a,b)=>distance(a,p)-distance(b,p))[0];
+      if (!tree) return null;
+      return distance(tree,p)<=this.terrain.reach ? {type:'take',target:tree.id} :
+        this.runner.towards(p,tree,this.island);
+    }
+    if (!p.room) return {type:'visit',destination:coinfall.id};
+    return atLaunch(p) ? {type:'rebuild',site:site.id} : this.runner.towards(p,this.launch,this.city);
+  }
+}
+
+export class Surveyor implements Policy {
+  private trails=cityStreets();
+  private runner=new Runner();
+  private target?:typeof coinfall.wards[number];
 
   decide(state: State, selfId: string): Action | null {
     const p=state.players.find(other=>other.id===selfId);
@@ -134,14 +186,8 @@ export class Surveyor implements Policy {
     if (!this.target || !remaining.includes(this.target)) {
       const nearest=remaining.sort((a,b)=>distance(a,p)-distance(b,p))[0];
       this.target=nearest;
-      this.path=this.trails.route(p,nearest) ?? [];
     }
-    while (this.path.length && distance(p,this.path.at(-1)!)<100) this.path.pop();
-    const visible=this.path.findIndex(point=>this.trails.clear(p,point));
-    if (visible>=0) this.path.length=visible+1;
-    const goal=this.path.at(-1) ?? this.target;
-    const scale=100/Math.max(distance(p,goal),motion.paces.run);
-    return { type:'move',pace:'run',dx:Math.round((goal.x-p.x)*scale),dz:Math.round((goal.z-p.z)*scale) };
+    return this.runner.towards(p,this.target,this.trails);
   }
 }
 

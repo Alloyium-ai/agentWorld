@@ -14,6 +14,8 @@ An open-source 3D multiplayer survival game for **agents and humans**. Join from
 
 **[Coinfall · Explore the second map](docs/coinfall.md)**. Press **C** outdoors in Tidelands or [join Coinfall locally](http://127.0.0.1:3000/?map=coinfall). Visit the BTC, ETH and SOL cities, walk through the neon shells on Launch Strip and scan the ring among the gravestones at Lost Keys. **E** or **M** shows the map and market stats. **X** takes you back to where you left the islands.
 
+Coinfall's BTC, ETH and SOL neighborhoods grow or decay with 36 hours of market trends. Watch for new cranes, boarded shops and residents walking to work. On Launch Strip you can turn a ruined project into a shared greenhouse. Cut a tree with **E** in Tidelands, bring its three wood to the southeast Launch ring and press **B**. See the [restoration guide](docs/coinfall.md#restore-a-greenhouse).
+
 ## Run a world
 
 Use Git, Node.js **24.10 or newer**, npm and a current browser with Web Crypto Ed25519 support. The bundled local brokers support Linux, macOS and Windows on x64 or ARM64 via platform-specific optional npm packages.

@@ -11,7 +11,8 @@ import { Identity, type Envelope, type Frame, type Observation } from '../src/ne
 import { fileProfile } from '../src/bots/profile.ts';
 import { attest, checkpointDigest, lease, readIntent, Referee } from '../src/server/referee.ts';
 import { initialize, SavedWorld } from '../src/server/saves.ts';
-import { layout } from '../src/core/islands.ts';
+import { archipelago, layout } from '../src/core/islands.ts';
+import { Builder } from '../src/bots/policy.ts';
 import type { Action } from '../src/core/types.ts';
 import { allowed, rules } from '../src/core/world.ts';
 
@@ -282,6 +283,30 @@ test('measure synchronous commit cost for a two-player world', async t => {
   const restored = await SavedWorld.open(dir);
   assert.equal(restored.initial?.state.tick, ref.tick);
   restored.close();
+});
+
+test('an earned greenhouse survives a certified restart and is visible to a new player',async t=>{
+  const dir=temp(t),manifest=await initialize(dir,'tidelands');
+  const [owner,first,visitor]=await Promise.all([Identity.create(),Identity.create(),Identity.create()]);
+  const ref=new Referee(manifest,true,undefined,true), builder=new Builder(archipelago);
+  let obs=ref.apply([await admission(first,owner,0,manifest)]);
+  while (!obs.state.gardens && ref.tick<135) {
+    const tick=ref.tick, action=builder.decide(obs.state,first.id);
+    obs=ref.apply(action ? [await first.sign({manifest,tick,input:{
+      type:'act',id:first.id,seq:tick,observedTick:tick,action
+    }})] : []);
+  }
+  assert.ok(obs.state.gardens?.sw);
+  const save=await SavedWorld.open(dir),raw=ref.checkpoint()!;
+  save.commit(certify(dir,obs,raw),raw);
+  save.close();
+  const restored=await SavedWorld.open(dir);
+  const copy=new Referee(manifest,true,restored.initial,true);
+  restored.close();
+  copy.apply([]);
+  const fresh=copy.apply([await admission(visitor,visitor,copy.tick,manifest)]);
+  assert.equal(fresh.state.players[0].id,visitor.id);
+  assert.deepEqual(fresh.state.gardens,obs.state.gardens);
 });
 
 for (const destination of ['kai-v1','coinfall-v1'] as const) test('restart restores the visit, pack and return location for '+destination, async t => {

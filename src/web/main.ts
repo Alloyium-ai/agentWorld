@@ -25,6 +25,8 @@ connection.onObservation = observation => {
   }
   display.casino.setInside(inside === 'kai-v1' && !travel);
   display.city.setInside(inside === coinfall.id);
+  display.city.offer=me && observation.civicDigest ?
+    observation.allowed[me.id]?.find(a=>a.type==='rebuild') : undefined;
   if (travel && me) {
     // A saved visitor may still be in the casino. Use the same two confirmed
     // transitions a human would take, preserving the original return spot.

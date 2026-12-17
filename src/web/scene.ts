@@ -153,7 +153,7 @@ export class WorldScene {
         this.interior.dispose();
         this.interior = undefined;
       }
-      this.interior ??= city ? new CityScene(this.renderer) : new Interior(this.renderer);
+      this.interior ??= city ? new CityScene(this.renderer,state) : new Interior(this.renderer);
       if (this.interior instanceof CityScene) this.interior.render(state,selfId,yaw,pitch,dt,this.time,pulse);
       else this.interior.render(state, selfId, yaw, pitch, dt, this.time, board);
       return;

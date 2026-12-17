@@ -1,5 +1,6 @@
 import { archipelago, islandLoot, layout, shelterAt, timber } from './islands.ts';
 import { coinfall, survey } from './coinfall.ts';
+import { activeGardens, atLaunch, civic, ruinedLot, shelterUntil } from './civic.ts';
 import { atDoor, lounge } from './lounge.ts';
 import { placeLoot, terrain } from './map.ts';
 import {
@@ -288,6 +289,25 @@ class Visit extends ActionRule<'visit'> {
   }
 }
 
+class Rebuild extends ActionRule<'rebuild'> {
+  readonly type = 'rebuild';
+
+  choices({ state, player }:Context): Request<'rebuild'>[] {
+    if (!state.forest || !atLaunch(player) || (player.wood ?? 0)<civic.wood) return [];
+    const lot=ruinedLot(state);
+    return lot ? [{ type:this.type, site:lot.id }] : [];
+  }
+
+  protected apply(context:Context, {site}:Request<'rebuild'>):Status {
+    // Recheck both the phase and the site after earlier intents in this tick.
+    if (!this.choices(context).some(offer=>offer.site===site)) return 'unavailable';
+    const {player,state}=context;
+    player.wood!-=civic.wood;
+    (state.gardens ??= {})[site]=state.tick+civic.gardenTicks;
+    return 'applied';
+  }
+}
+
 class Deliver extends ActionRule<'deliver'> {
   readonly type = 'deliver';
 
@@ -315,7 +335,7 @@ class Deliver extends ActionRule<'deliver'> {
 // A missing implementation for a new action is a compile-time error.
 const actions = {
   move: new Move(), jump: new Jump(), roll: new Roll(),
-  visit: new Visit(), take: new Take(), use: new Use(), deliver: new Deliver()
+  visit: new Visit(), take: new Take(), use: new Use(), deliver: new Deliver(), rebuild: new Rebuild()
 } satisfies { [K in Action['type']]: ActionRule<K> };
 const actionRules = Object.values(actions);
 
@@ -376,6 +396,8 @@ export function step(previous: State, inputs: Input[]): Step {
     players: previous.players.map(startTick),
     loot: previous.loot.map(loot => ({ ...loot }))
   };
+  const gardens=activeGardens(previous,state.tick);
+  if (gardens) state.gardens=gardens;
   // Continuing rolls move in roster order before new actions. A departing
   // player must not consume a crate on the tick its lease ends.
   for (const player of state.players) {
@@ -411,7 +433,7 @@ export function step(previous: State, inputs: Input[]): Step {
   if (state.tick % rules.drainTicks === 0) {
     for (const player of state.players) {
       if (!previous.players.some(p => p.id === player.id)) continue;
-      if (--player.health > 0) continue;
+      if (shelterUntil(state,player) || --player.health > 0) continue;
       const reset = spawn(state.players, player);
       if (state.forest) { player.wood = 0; delete player.harvesting; delete player.room; }
       Object.assign(player, reset, { deaths: player.deaths + 1, runs: player.runs });

@@ -147,6 +147,7 @@ export class Display {
 
   constructor(use: (action: Action) => void) {
     element('cityTravel').onclick = () => use({ type:'visit', destination:coinfall.id });
+    element('restore').onclick = () => this.rebuild(use);
     element('exitLounge').onclick = () => use({ type: 'visit', destination: 'street' });
     element('help').onclick = () => this.open('controls');
     element('players').onclick = () => this.open('roster');
@@ -198,6 +199,11 @@ export class Display {
     else this.open(map ? 'valley' : 'controls');
   }
 
+  rebuild(use:(action:Action)=>void) {
+    if (this.city.offer) use(this.city.offer);
+    else this.notify('Meet at the Launch ring with 3 wood while a site is in ruins');
+  }
+
   interact(use: (action: Action) => void) {
     if (this.previous?.room?.id===coinfall.id) return this.open('valley');
     if (this.previous?.room) {
@@ -219,6 +225,8 @@ export class Display {
     if (action.type === 'visit' && result.status === 'applied') this.notify('');
     if (result.status !== 'applied') {
       this.notify(failures[result.status] ?? 'Action rejected');
+    } else if (action.type === 'rebuild') {
+      this.notify('Greenhouse open · Shared shelter for 30 min');
     } else if (action.type === 'deliver') {
       this.notify('Supply run complete!');
     } else if (action.type === 'use') {
@@ -356,7 +364,7 @@ export class Display {
     }
     if (city) {
       label('where','Coinfall');
-      this.city.update(me);
+      this.city.update(me,state);
       if (this.previous?.room?.id===coinfall.id && me.survey?.length && me.survey.length>(this.previous.survey?.length ?? 0)) {
         this.notify(me.survey.length===5 ? 'Survey complete · Health restored up to 25 HP' : 'Ring scanned · '+me.survey.length+'/5');
       }
@@ -408,7 +416,7 @@ export class Display {
     const prompt = city ? 'District stats' : me.room ? (atExit(me) ? 'Exit to Pinefall' : 'BTC markets') : route.prompt;
     interact.hidden = !me.room && !route.interact && !route.casino;
     if (interact.lastElementChild!.textContent !== prompt) interact.lastElementChild!.textContent = prompt;
-    label('destination', city ? 'Enter all five rings for up to 25 HP once. City HP tracks trend and momentum. Coinbase · hourly closes. X returns to Tidelands.' :
+    label('destination', city ? 'Scan 5 rings for up to 25 HP. At Launch, press B with 3 wood to rebuild. Rest in the greenhouse or ring for 30 min. X returns to Tidelands.' :
       me.room ? 'E opens the market board. X returns to Pinefall.' : directions(route, me));
     this.players(state, me);
     this.previous = me;

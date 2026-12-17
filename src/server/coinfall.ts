@@ -1,10 +1,26 @@
-import { majors, type Major, type City, type Listing, type Pulse } from '../markets/coinfall.ts';
+import { majors, type Major, type City, type Listing, type Pulse, type Settlement } from '../markets/coinfall.ts';
 import { readJson, record } from './market-json.ts';
 
 const mean = (values:number[]) => values.reduce((a,b) => a+b,0)/values.length;
 const clamp = (x:number, cap:number) => Math.max(-cap,Math.min(cap,x));
 const numeric = (v:unknown) => typeof v === 'number' ? v :
   typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : NaN;
+
+// Reconstruct a district on demand, even when nobody visited overnight.
+// Each of the last 36 closed hours casts one vote. The neutral band
+// keeps a price crossing its average by a few cents from changing a block.
+function settlement(prices:number[], averages:number[]):Settlement {
+  const hours=averages.map((ema,i)=>{
+    const end=prices.length-averages.length+i+1;
+    const sma=mean(prices.slice(end-20,end));
+    return ema>sma*1.001 ? 1 : ema<sma*.999 ? -1 : 0;
+  });
+  const rising=hours.filter(v=>v>0).length, falling=hours.filter(v=>v<0).length;
+  const score=rising-falling;
+  const era=score>=24?'Boom':score>=9?'Growth':score<=-24?'Blight':score<=-9?'Decline':'Stable';
+  const residents={ Blight:2, Decline:4, Stable:6, Growth:8, Boom:10 }[era];
+  return { era,residents,rising,falling,hours };
+}
 
 // Coinbase Exchange returns [open time, low, high, open, close, volume].
 // Require a complete contiguous window ending at the last closed UTC hour.
@@ -27,7 +43,12 @@ export function cityStats(symbol:Major, raw:unknown, now:number): City {
   const prices = hours.map(c => c.close);
   const close = prices.at(-1)!;
   const sma20 = mean(prices.slice(-20));
-  const ema9 = prices.slice(9).reduce((ema,p) => .2*p+.8*ema,mean(prices.slice(0,9)));
+  let ema9=mean(prices.slice(0,9));
+  const averages:number[]=[];
+  for (let i=9;i<prices.length;i++) {
+    ema9=.2*prices[i]+.8*ema9;
+    if (i>=prices.length-36) averages.push(ema9);
+  }
   const moves = prices.slice(1).map((p,i) => p-prices[i]);
   const gains = moves.map(v => Math.max(0,v)), losses = moves.map(v => Math.max(0,-v));
   const wilder = (v:number[]) => v.slice(14).reduce((a,b) => (13*a+b)/14, mean(v.slice(0,14)));
@@ -38,6 +59,7 @@ export function cityStats(symbol:Major, raw:unknown, now:number): City {
   const average = mean(hours.slice(-20).map(c => c.volume));
   const activity = average ? hours.at(-1)!.volume/average : 0;
   return { symbol, asOf:end, close, sma20, ema9, rsi14, health, activity,
+    settlement:settlement(prices,averages),
     change:100*(close/prices.at(-25)!-1), closes:prices.slice(-25) };
 }
 

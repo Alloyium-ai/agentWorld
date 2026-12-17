@@ -172,10 +172,16 @@ test('Tidelands accepts pre-venue frames and rejects a differently defined room 
   const legacy = ref.apply([]);
   delete legacy.venueDigest;
   delete legacy.coinfallDigest;
+  delete legacy.civicDigest;
   assert.ok(await verifier.verify(signedFrame(JSON.stringify(legacy))));
   const current = ref.apply([]);
   assert.match(current.venueDigest!,/^[0-9a-f]{64}$/);
   assert.match(current.coinfallDigest!,/^[0-9a-f]{64}$/);
+  assert.match(current.civicDigest!,/^[0-9a-f]{64}$/);
+  const custom = (data:object) => verifier.verify(signedFrame(JSON.stringify({ ...current, ...data })));
+  await assert.rejects(custom({ civicDigest:'0'.repeat(64) }), /civic/);
+  await assert.rejects(custom({ civicDigest:undefined, state:{ ...current.state, gardens:{nw:500} } }), /civic/);
+  await assert.rejects(custom({ civicDigest:undefined, allowed:{ a:[{type:'rebuild',site:'nw'}] } }), /civic/);
   await assert.rejects(verifier.verify(signedFrame(JSON.stringify({ ...current, coinfallDigest:'0'.repeat(64) }))), /venue/);
   await assert.rejects(verifier.verify(signedFrame(JSON.stringify({ ...current, venueDigest: 'f'.repeat(64) }))), /venue/);
   assert.ok(await verifier.verify(signedFrame(JSON.stringify(current))));
@@ -188,6 +194,11 @@ test('signed visit accepts only an explicit venue or street destination', async 
   } });
   for (const saved of [true,false]) {
     assert.ok(readIntent(await visit('kai-v1'),manifest,saved));
+    const rebuild = async (site:string) => player.sign({manifest,tick:1,input:{
+      type:'act',id:player.id,seq:1,observedTick:1,action:{type:'rebuild',site:site as 'nw'}
+    }});
+    assert.ok(readIntent(await rebuild('nw'),manifest,saved));
+    assert.equal(readIntent(await rebuild('not-a-site'),manifest,saved),null);
     assert.ok(readIntent(await visit('coinfall-v1'),manifest,saved));
     assert.ok(readIntent(await visit('street'),manifest,saved));
     assert.equal(readIntent(await visit('arbitrary'),manifest,saved),null);

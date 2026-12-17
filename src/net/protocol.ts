@@ -1,6 +1,7 @@
 import { expand, type Patch } from './delta.ts';
 import { canonical } from '../core/canonical.ts';
 import { coinfall } from '../core/coinfall.ts';
+import { civic } from '../core/civic.ts';
 import { lounge, venueRules } from '../core/lounge.ts';
 import { archipelago } from '../core/islands.ts';
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
@@ -21,7 +22,7 @@ export const profileMessage = (manifest: string, session: string, tick: number) 
 export type Intent = (Input & { profile?: ProfileProof }) | { type: 'ping'; id: string };
 export type Request = { manifest: string; tick: number; input: Intent };
 export type Envelope = { data: string; signature: string };
-export type Observation = Step & { venueDigest?: string; coinfallDigest?: string; saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
+export type Observation = Step & { venueDigest?: string; coinfallDigest?: string; civicDigest?: string; saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
 export type Vote = { index: number; signature: string };
 export type Delta = { type: 'delta'; base: number; tick: number; patch: Patch; signatures: Vote[] };
 export type Frame = { type: 'frame'; data: string; signatures: Vote[] };
@@ -70,6 +71,7 @@ export class FrameVerifier {
   #keys: CryptoKey[];
   #venue?: string;
   #city?: string;
+  #civic?: string;
   #tick = -1;
   #data = '';
 
@@ -99,6 +101,7 @@ export class FrameVerifier {
     if (d.terrain.layout) {
       verifier.#venue = await fingerprint(canonical(venueRules));
       verifier.#city = await fingerprint(canonical(coinfall));
+      verifier.#civic = await fingerprint(canonical(civic));
     }
     return verifier;
   }
@@ -126,6 +129,10 @@ export class FrameVerifier {
       throw Error('Missing checkpoint digest');
     }
     if (!!obs.state.forest !== !!this.descriptor.terrain.layout) throw Error('Map mismatch');
+    if (obs.civicDigest !== undefined && (obs.civicDigest !== this.#civic || !obs.coinfallDigest) ||
+        !obs.civicDigest && (obs.state.gardens || Object.values(obs.allowed).some(list=>list.some(a=>a.type==='rebuild')))) {
+      throw Error('Unsupported civic rules');
+    }
     // Old Tidelands saves and frames have no indoor extension.
     if (obs.venueDigest !== undefined && obs.venueDigest !== this.#venue ||
         obs.coinfallDigest !== undefined && obs.coinfallDigest !== this.#city ||

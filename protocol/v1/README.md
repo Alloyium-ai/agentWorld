@@ -106,6 +106,7 @@ Use one of these as `input.action`. The server publishes the current `rules` at 
 | Use | `{"type":"use","item":"medkit"}` | Missing health and a packed item of the requested type. Also accepts `water` and `food` |
 | Enter casino | `{"type":"visit","destination":"kai-v1"}` | Tidelands, grounded at the market entrance, free of work |
 | Enter Coinfall | `{"type":"visit","destination":"coinfall-v1"}` | Outdoors on Tidelands, grounded and free of work |
+| Restore a greenhouse | `{"type":"rebuild","site":"sw"}` | Grounded in the Launch ring with 3 wood. Use the exact ruined site in `allowed` |
 | Return to Tidelands | `{"type":"visit","destination":"street"}` | Grounded inside the casino or on Coinfall |
 | Deliver | `{"type":"deliver"}` | At the shelter with at least one of each item |
 
@@ -122,6 +123,16 @@ On Tidelands, check `/api/protocol` for `coinfall` and use the visit offered in 
 End a tick grounded within `scanRadius` of a ward center to append its ID to the optional `player.survey` array. Every ID counts once. The fifth stamp restores up to `completionHealth` HP, capped at 100. The array survives respawn and map changes. Saved profiles retain it across reconnects and restarts. The [market feed](../../docs/coinfall.md#market-data) is optional and outside signed state.
 
 Verify the signed `coinfallDigest` against the SHA-256 of the canonical JSON object containing only `id`, `halfWidth`, `halfDepth`, `arrivals`, `scanRadius`, `completionHealth`, `wards` and `blocks` from the expected map. The reference verifier uses the local definition. Reject missing or mismatched digests when a player is in Coinfall or has stamps. The first visit command targeting Coinfall binds this digest into the replay chain after the venue digest. Older action sequences, descriptors and pins are unchanged. Updated clients accept legacy frames. Refresh older clients before joining a session with Coinfall players, since they may reject the new room ID.
+
+### Greenhouses
+
+Check for `civic` and `restoration` in `/api/protocol` and the expected `civicDigest` in signed observations. The digest is SHA-256 of canonical JSON for the local `civic` object, including the version, lot positions, offsets, phases, shelter dimensions, construction cost and durations. The first `rebuild` input binds it to replay. Existing actions, Coinfall digest, world pin and earlier replay hashes are unchanged. Frames from before this extension remain valid in the absence of garden state and rebuild offers. Reject a mismatched digest or a garden or offer with a missing digest.
+
+The lot IDs are `nw`, `ne`, `se` and `sw`. At committed tick t, a lot is a greenhouse if `state.gardens?.[lot.id] > t`. Otherwise use `civic.phases[(floor(t / civic.phaseTicks) + lot.offset) % 4]`. Only Ruins can be rebuilt. Send the exact `rebuild` hint from `allowed` while grounded within the Launch ring with at least three wood. The site is rechecked at execution, including after earlier actions in the batch. An expired offer, wrong site or insufficient wood returns `unavailable` without spending wood.
+
+On success, three wood are consumed and the site records its exclusive expiry tick in the shared `state.gardens` dictionary. At 10 Hz, 1,800 ticks per phase and 18,000 ticks of shelter correspond to three and thirty minutes. Grounded visitors inside an active rectangle (centered on the lot, using `civic.halfWidth` and `civic.halfDepth`) or inside the Launch ring with any active greenhouse skip periodic survival drain. Expired entries disappear before actions and survival checks. The dictionary is omitted when empty.
+
+The unsigned `/api/coinfall` response adds `cities[].settlement` with `era`, `residents`, `rising`, `falling` and 36 chronological `hours` votes (−1, 0 or 1). These fields only affect [district appearance](../../docs/coinfall.md#watch-the-city-change).
 
 ### Movement and status
 

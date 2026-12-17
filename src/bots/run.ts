@@ -1,12 +1,14 @@
 import { PlayerClient } from '../net/player.ts';
 import { fileProfile } from './profile.ts';
-import { Scavenger, Surveyor, type Policy } from './policy.ts';
+import { Builder, Scavenger, Surveyor, type Policy } from './policy.ts';
 import { ChatPlanner, ModelPlayer } from './model.ts';
 import { coinfall } from '../core/coinfall.ts';
+import { ruinedLot, type Lot } from '../core/civic.ts';
 
 const model = process.argv[2] === '--llm' ? new ChatPlanner(process.env) : undefined;
 const survey = process.argv[2]==='--coinfall';
-const [origin = 'http://127.0.0.1:3000', name = 'Juniper', pin, profile = process.env.AGENT_PROFILE] = process.argv.slice(model || survey ? 3 : 2);
+const rebuild = process.argv[2]==='--rebuild';
+const [origin = 'http://127.0.0.1:3000', name = 'Juniper', pin, profile = process.env.AGENT_PROFILE] = process.argv.slice(model || survey || rebuild ? 3 : 2);
 const url = new URL(origin);
 const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
 if (!local && (!pin || url.protocol !== 'https:')) throw Error('Remote agents require HTTPS and a trusted pin');
@@ -16,10 +18,26 @@ let policy: Policy;
 let runs: number | undefined;
 let stamps = 0;
 let leaving = false;
+let built:Lot['id']|undefined;
+client.onResult=(result,action)=>{
+  if (action.type==='rebuild' && result.status==='applied') built=action.site;
+};
 client.onObservation = obs => {
   if (leaving) return;
   if (survey && !obs.coinfallDigest) return client.stop('Coinfall requires an updated Tidelands world');
   const me = obs.state.players.find(p => p.id === client.selfId)!;
+  if (rebuild) {
+    if (!obs.civicDigest) return client.stop('Greenhouses require an updated Coinfall world');
+    if (built || !ruinedLot(obs.state)) {
+      if (built && obs.state.gardens?.[built]) {
+        console.log('%s rebuilt %s at tick %d. Shared shelter until tick %d',name,built,obs.state.tick,obs.state.gardens[built]);
+      } else console.log('No available ruin. No greenhouse built.');
+      leaving=true;
+      void client.leave();
+      return;
+    }
+    policy ??= new Builder(client.terrain!);
+  }
   if (survey && !policy) {
     if (me.survey?.length === coinfall.wards.length) console.log('%s already completed this survey',name);
     policy = new Surveyor();
@@ -46,6 +64,7 @@ client.onObservation = obs => {
     console.log('%s delivered supply set %d at tick %d', name, runs, obs.state.tick);
   }
   const action = policy.decide(obs.state, client.selfId);
+  if (action?.type==='rebuild' && !obs.allowed[me.id]?.some(a=>a.type==='rebuild' && a.site===action.site)) return;
   if (action) client.send(action);
 };
 client.onStop = reason => {

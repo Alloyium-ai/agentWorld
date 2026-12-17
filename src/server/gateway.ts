@@ -7,6 +7,7 @@ import { VenueDirectory } from './venues.ts';
 import { MarketBoard } from './pmfun.ts';
 import { CoinfallFeed } from './coinfall.ts';
 import { coinfall } from '../core/coinfall.ts';
+import { civic } from '../core/civic.ts';
 import { diff } from '../net/delta.ts';
 import { lounge } from '../core/lounge.ts';
 import { rules } from '../core/world.ts';
@@ -78,7 +79,11 @@ export async function serve(nc: NatsConnection, text: string, host: string, port
   const directory = markets && new VenueDirectory();
   const pulse = markets && new CoinfallFeed();
   const protocol = JSON.stringify({
-    ...(pulse && { coinfall:{ ...coinfall, path:'/api/coinfall', access:'read-only',
+    ...(pulse && { civic, restoration: {
+      action:{type:'rebuild',site:'sw'},
+      instructions:'Use the offered site at the Launch ring. Three wood turns ruins into a shared greenhouse. Grounded visitors inside it or in the Launch ring skip survival drain while it is active.',
+      stage:'Garden when state.gardens[site] > tick. Otherwise phases[(floor(tick / phaseTicks) + lot.offset) % 4].'
+    }, coinfall:{ ...coinfall, path:'/api/coinfall', access:'read-only',
       travel:{ type:'visit', destination:coinfall.id }, return:{ type:'visit', destination:'street' },
       mission:'Walk into all five rings on the ground. player.survey records permanent stamps.' } }),
     ...(directory && { venues: { path: '/api/markets', access: 'read-only', time: 'Unix seconds',
