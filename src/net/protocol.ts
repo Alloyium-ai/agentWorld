@@ -1,5 +1,6 @@
 import { expand, type Patch } from './delta.ts';
 import { canonical } from '../core/canonical.ts';
+import { coinfall } from '../core/coinfall.ts';
 import { lounge, venueRules } from '../core/lounge.ts';
 import { archipelago } from '../core/islands.ts';
 import type { Action, Input, Step, Terrain } from '../core/types.ts';
@@ -20,7 +21,7 @@ export const profileMessage = (manifest: string, session: string, tick: number) 
 export type Intent = (Input & { profile?: ProfileProof }) | { type: 'ping'; id: string };
 export type Request = { manifest: string; tick: number; input: Intent };
 export type Envelope = { data: string; signature: string };
-export type Observation = Step & { venueDigest?: string; saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
+export type Observation = Step & { venueDigest?: string; coinfallDigest?: string; saveDigest?: string; manifest: string; allowed: Record<string, Action[]> };
 export type Vote = { index: number; signature: string };
 export type Delta = { type: 'delta'; base: number; tick: number; patch: Patch; signatures: Vote[] };
 export type Frame = { type: 'frame'; data: string; signatures: Vote[] };
@@ -68,6 +69,7 @@ export class FrameVerifier {
   readonly manifest: string;
   #keys: CryptoKey[];
   #venue?: string;
+  #city?: string;
   #tick = -1;
   #data = '';
 
@@ -94,7 +96,10 @@ export class FrameVerifier {
       return crypto.subtle.importKey('raw', raw, 'Ed25519', false, ['verify']);
     }));
     const verifier = new FrameVerifier(d, manifest, keys);
-    if (d.terrain.layout) verifier.#venue = await fingerprint(canonical(venueRules));
+    if (d.terrain.layout) {
+      verifier.#venue = await fingerprint(canonical(venueRules));
+      verifier.#city = await fingerprint(canonical(coinfall));
+    }
     return verifier;
   }
 
@@ -123,7 +128,13 @@ export class FrameVerifier {
     if (!!obs.state.forest !== !!this.descriptor.terrain.layout) throw Error('Map mismatch');
     // Old Tidelands saves and frames have no indoor extension.
     if (obs.venueDigest !== undefined && obs.venueDigest !== this.#venue ||
-        obs.state.players.some(p => p.room && (!obs.venueDigest || p.room.id !== lounge.id))) {
+        obs.coinfallDigest !== undefined && obs.coinfallDigest !== this.#city ||
+        obs.state.players.some(p => {
+          if (p.survey && !obs.coinfallDigest) return true;
+          if (!p.room) return false;
+          if (p.room.id === coinfall.id) return !obs.coinfallDigest;
+          return !obs.venueDigest || p.room.id !== lounge.id;
+        })) {
       throw Error('Unsupported venue');
     }
     if (packet.type === 'delta' && packet.tick !== obs.state.tick) throw Error('Wrong delta tick');

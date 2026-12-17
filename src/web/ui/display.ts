@@ -1,4 +1,6 @@
 import { lounge } from '../../core/lounge.ts';
+import { coinfall } from '../../core/coinfall.ts';
+import { CityGuide } from './coinfall.ts';
 import { biomes } from '../art/coast.ts';
 import { onShore } from '../../core/islands.ts';
 import type { Action, Island, Outcome, Player, Point, State, Terrain } from '../../core/types.ts';
@@ -131,6 +133,7 @@ const failures: Record<string, string> = {
 export class Display {
   guide = element<HTMLDialogElement>('guide');
   casino = new Casino();
+  city = new CityGuide();
   private markers = new Locator();
   private map = new Cartography();
   private slots = new Map<string, HTMLButtonElement>();
@@ -143,6 +146,7 @@ export class Display {
   private places = new Map<Island, HTMLButtonElement>();
 
   constructor(use: (action: Action) => void) {
+    element('cityTravel').onclick = () => use({ type:'visit', destination:coinfall.id });
     element('exitLounge').onclick = () => use({ type: 'visit', destination: 'street' });
     element('help').onclick = () => this.open('controls');
     element('players').onclick = () => this.open('roster');
@@ -195,6 +199,7 @@ export class Display {
   }
 
   interact(use: (action: Action) => void) {
+    if (this.previous?.room?.id===coinfall.id) return this.open('valley');
     if (this.previous?.room) {
       if (atExit(this.previous)) use({ type: 'visit', destination: 'street' });
       else this.casino.enter();
@@ -246,7 +251,8 @@ export class Display {
       const runs = document.createElement('b');
       runs.textContent = String(p.runs);
       row.append(icon(p.kind === 'agent' ? 'robot' : 'people'),
-        p.name + (p.id === me.id ? ' (you)' : p.kind === 'agent' ? ' (agent)' : '') + (p.room ? ' · KAI bar' : ''), runs);
+        p.name + (p.id === me.id ? ' (you)' : p.kind === 'agent' ? ' (agent)' : '') +
+        (p.room?.id===coinfall.id ? ' · Coinfall' : p.room ? ' · KAI bar' : ''), runs);
       return row;
     }));
   }
@@ -283,6 +289,7 @@ export class Display {
       label('guideTitle', 'Tidelands');
       element('scene').setAttribute('aria-label', 'Tidelands · Third-person view');
       element('expedition').hidden = false;
+      element('cityHelp').hidden = element('cityKeys').hidden = false;
       element('places').hidden = false;
       element('wood').hidden = false;
       const atlas = element('atlas');
@@ -331,16 +338,29 @@ export class Display {
       button.setAttribute('aria-pressed', String(this.selected === i));
     }
     const inside = !!me.room;
+    const city = me.room?.id===coinfall.id;
+    element('cityTravel').hidden=inside;
     if (this.previous?.room?.id !== me.room?.id) {
       document.body.classList.toggle('indoors', inside);
-      const title = inside ? 'KAI · PMfun Casino' : 'Tidelands';
+      document.body.classList.toggle('coinfall',city);
+      element('cityHud').hidden=!city;
+      element('cityGuide').hidden=!city;
+      const title = city ? 'Coinfall' : inside ? 'KAI · PMfun Casino' : 'Tidelands';
       document.title = title + ' · agentWorld';
       label('guideTitle', title);
       element('scene').setAttribute('aria-label', title + ' · Third-person view');
-      element('map').setAttribute('aria-label', inside ? 'Open casino floor plan' : 'Open Tidelands map');
-      element('map').title = inside ? 'Casino floor plan (M)' : 'Island map (M)';
-      element('atlas').setAttribute('aria-label', inside ? 'Bar to the north, exit to Pinefall to the south.'
+      element('map').setAttribute('aria-label', city ? 'Open Coinfall map' : inside ? 'Open casino floor plan' : 'Open Tidelands map');
+      element('map').title = city ? 'Coinfall map (M)' : inside ? 'Casino floor plan (M)' : 'Island map (M)';
+      element('atlas').setAttribute('aria-label', city ? 'BTC center, ETH northwest, SOL northeast, Lost Keys southwest, Launch Strip southeast.' : inside ? 'Bar to the north, exit to Pinefall to the south.'
         : 'North-up Tidelands map. Choose an island here or use the destination buttons.');
+    }
+    if (city) {
+      label('where','Coinfall');
+      this.city.update(me);
+      if (this.previous?.room?.id===coinfall.id && me.survey?.length && me.survey.length>(this.previous.survey?.length ?? 0)) {
+        this.notify(me.survey.length===5 ? 'Survey complete · Health restored up to 25 HP' : 'Ring scanned · '+me.survey.length+'/5');
+      }
+      return;
     }
     if (inside) {
       label('where', 'KAI · PMfun Casino');
@@ -384,10 +404,12 @@ export class Display {
       'Find ' + formatter.format(needed) + '.');
     document.querySelectorAll('.segments i').forEach((node, i) => node.classList.toggle('filled', i < progress));
     const interact = element('interact');
-    const prompt = me.room ? (atExit(me) ? 'Exit to Pinefall' : 'BTC markets') : route.prompt;
+    const city = me.room?.id===coinfall.id;
+    const prompt = city ? 'District stats' : me.room ? (atExit(me) ? 'Exit to Pinefall' : 'BTC markets') : route.prompt;
     interact.hidden = !me.room && !route.interact && !route.casino;
     if (interact.lastElementChild!.textContent !== prompt) interact.lastElementChild!.textContent = prompt;
-    label('destination', me.room ? 'E opens the market board. X returns to Pinefall.' : directions(route, me));
+    label('destination', city ? 'Enter all five rings for up to 25 HP once. City HP tracks trend and momentum. Coinbase · hourly closes. X returns to Tidelands.' :
+      me.room ? 'E opens the market board. X returns to Pinefall.' : directions(route, me));
     this.players(state, me);
     this.previous = me;
   }

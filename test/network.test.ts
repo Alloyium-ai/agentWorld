@@ -171,9 +171,12 @@ test('Tidelands accepts pre-venue frames and rejects a differently defined room 
   const ref = new Referee(verifier.manifest, false, undefined, true);
   const legacy = ref.apply([]);
   delete legacy.venueDigest;
+  delete legacy.coinfallDigest;
   assert.ok(await verifier.verify(signedFrame(JSON.stringify(legacy))));
   const current = ref.apply([]);
   assert.match(current.venueDigest!,/^[0-9a-f]{64}$/);
+  assert.match(current.coinfallDigest!,/^[0-9a-f]{64}$/);
+  await assert.rejects(verifier.verify(signedFrame(JSON.stringify({ ...current, coinfallDigest:'0'.repeat(64) }))), /venue/);
   await assert.rejects(verifier.verify(signedFrame(JSON.stringify({ ...current, venueDigest: 'f'.repeat(64) }))), /venue/);
   assert.ok(await verifier.verify(signedFrame(JSON.stringify(current))));
 });
@@ -185,6 +188,7 @@ test('signed visit accepts only an explicit venue or street destination', async 
   } });
   for (const saved of [true,false]) {
     assert.ok(readIntent(await visit('kai-v1'),manifest,saved));
+    assert.ok(readIntent(await visit('coinfall-v1'),manifest,saved));
     assert.ok(readIntent(await visit('street'),manifest,saved));
     assert.equal(readIntent(await visit('arbitrary'),manifest,saved),null);
   }

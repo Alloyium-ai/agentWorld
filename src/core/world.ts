@@ -1,4 +1,5 @@
 import { archipelago, islandLoot, layout, shelterAt, timber } from './islands.ts';
+import { coinfall, survey } from './coinfall.ts';
 import { atDoor, lounge } from './lounge.ts';
 import { placeLoot, terrain } from './map.ts';
 import {
@@ -263,21 +264,25 @@ class Visit extends ActionRule<'visit'> {
   choices({ player }: Context): Request<'visit'>[] {
     if (player.wood === undefined || !player.grounded || player.y || player.harvesting) return [];
     if (player.room) return [{ type: 'visit', destination: 'street' }];
-    return atDoor(player) ? [{ type: 'visit', destination: lounge.id }] : [];
+    const trips: Request<'visit'>[] = [];
+    if (atDoor(player)) trips.push({ type:this.type, destination:lounge.id });
+    trips.push({ type:this.type, destination:coinfall.id });
+    return trips;
   }
 
   protected apply(context: Context, { destination }: Request<'visit'>): Status {
     const { player } = context;
-    const offer = this.choices(context)[0];
-    if (!offer || offer.destination !== destination) return 'unavailable';
+    if (!this.choices(context).some(offer => offer.destination === destination)) return 'unavailable';
     if (player.room) {
       Object.assign(player, player.room.returnTo);
       delete player.room;
     } else {
-      player.room = { id: lounge.id, returnTo: { x: player.x, z: player.z } };
-      const spot = lounge.arrivals.find(pad => context.state.players.every(other =>
-        !other.room || other.id === player.id || distanceSquared(other, pad) > 1_000 ** 2));
-      Object.assign(player, spot ?? lounge.arrival);
+      if (destination === 'street') return 'unavailable';
+      player.room = { id:destination, returnTo:{ x:player.x, z:player.z } };
+      const pads = destination === coinfall.id ? coinfall.arrivals : lounge.arrivals;
+      const spot = pads.find(pad => context.state.players.every(other =>
+        other.room?.id !== destination || other.id === player.id || distanceSquared(other, pad) > 1_000 ** 2));
+      Object.assign(player, spot ?? pads[0]);
     }
     return 'applied';
   }
@@ -398,7 +403,10 @@ export function step(previous: State, inputs: Input[]): Step {
     }
   }
 
-  for (const player of state.players) finishTick(player);
+  for (const player of state.players) {
+    finishTick(player);
+    survey(player);
+  }
   work(state);
   if (state.tick % rules.drainTicks === 0) {
     for (const player of state.players) {

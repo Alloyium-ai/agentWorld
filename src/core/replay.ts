@@ -1,3 +1,4 @@
+import { coinfall } from './coinfall.ts';
 import { venueRules } from './lounge.ts';
 import { canonical } from './canonical.ts';
 import { archipelago } from './islands.ts';
@@ -20,6 +21,7 @@ export const islandDigest = digest(['agentWorld/tidelands/1', rules, archipelago
 
 // Version the optional room extension separately. No legacy action sequence
 // changes hash. The first visit binds this extension to the replay chain.
+export const coinfallDigest = digest(coinfall);
 export const venueDigest = digest(venueRules);
 
 /** Offline replay of already admitted inputs. No transport or wall clock required. */
@@ -28,6 +30,7 @@ export class Replay {
   #hash: string;
   #rules: string;
   #venue = false;
+  #city = false;
 
   constructor(islands = false) {
     this.#state = genesis(islands);
@@ -42,13 +45,16 @@ export class Replay {
   advance(inputs: Input[], expectedHash?: string): Step {
     const next = step(this.#state, inputs);
     const bind = !this.#venue && inputs.some(i => i.type === 'act' && i.action.type === 'visit');
-    const bound = bind ? digest([this.#rules, venueDigest]) : this.#rules;
+    const city = !this.#city && inputs.some(i => i.type === 'act' && i.action.type === 'visit' && i.action.destination === coinfall.id);
+    let bound = bind ? digest([this.#rules, venueDigest]) : this.#rules;
+    if (city) bound = digest([bound,coinfallDigest]);
     const actual = digest([bound, this.#hash, inputs, next.state, next.results]);
     if (expectedHash !== undefined && expectedHash !== actual) {
       throw new Error(`Replay diverged at tick ${next.state.tick}. Expected ${expectedHash}, got ${actual}`);
     }
     this.#rules = bound;
     this.#venue ||= bind;
+    this.#city ||= city;
     this.#state = next.state;
     this.#hash = actual;
     return structuredClone(next);

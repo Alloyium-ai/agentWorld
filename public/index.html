@@ -116,12 +116,20 @@
         <div id="wood" hidden></div>
       </section>
       <div id="course" class="pane" hidden></div>
+      <div id="cityHud" class="pane" hidden>
+        <div id="district"></div>
+        <strong id="districtScore"></strong>
+        <div id="cityBar"><i></i></div>
+        <div id="cityStat"></div>
+        <div id="survey"></div>
+      </div>
       <div id="performance" class="pane" hidden></div>
     </header>
     <canvas id="compass" width="760" height="112" aria-hidden="true"></canvas>
     <aside class="right">
       <div class="buttons">
-        <button class="pane" id="exitLounge" title="Return to Pinefall (X)">Exit <kbd>X</kbd></button>
+        <button class="pane" id="cityTravel" hidden title="Travel to the Coinfall map (C)">Coinfall <kbd>C</kbd></button>
+        <button class="pane" id="exitLounge" title="Return to Tidelands (X)">Exit <kbd>X</kbd></button>
         <button class="pane" id="players" aria-label="Players online">
           <i class="signal"></i>
           <span id="count">Joining</span>
@@ -215,6 +223,7 @@
         <dt>Deliver at camp</dt><dd>E or tap the prompt</dd>
         <dt>Use an item</dt><dd>1 · 2 · 3 or tap a slot</dd>
         <dt>Map</dt><dd>M or tap the minimap</dd>
+        <dt id="cityHelp" hidden>Coinfall</dt><dd id="cityKeys" hidden>C to travel from Tidelands. Walk into each ring. E for district stats. X to return.</dd>
       </dl>
       <p>Use movement controls to steer a jump or pick a roll direction. Roll from a standstill to dodge backward. Sprint, jumps and rolls cost stamina. Walk or run on the ground to recover.</p>
       <p>You lose one health every two seconds. At zero, you return to camp and lose your pack. <b>The world keeps running while this guide is open.</b></p>
@@ -249,6 +258,7 @@
       </div>
       <div id="itinerary">
         <div id="places" hidden></div>
+        <div id="cityGuide" hidden></div>
         <p id="destination"></p>
       </div>
     </section>

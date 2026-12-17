@@ -17,6 +17,7 @@
     "start": "node src/server/start.ts",
     "islands": "node src/server/islands.ts",
     "bot": "node src/bots/run.ts",
+    "bot:coinfall": "node src/bots/run.ts --coinfall",
     "bot:llm": "node src/bots/run.ts --llm",
     "test:live": "node --test scripts/cluster.test.ts"
   },

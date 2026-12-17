@@ -587,3 +587,41 @@ body:not(.indoors) #exitLounge,
   #exchange #tradeLinks a { font-size: 14px; }
   #exchange .marketCaption { gap: 4px; }
 }
+
+/* Coinfall uses the same movement controls, with district health separate from player HP. */
+#cityTravel { color:#ffd08b; padding:0 13px; background:#201d35ee; border-color:#eebc716b; font-weight:bold; }
+#cityTravel:hover { background:#40355b; }
+#cityHud { width:228px; padding:13px 15px; margin-top:18px; background:#101328ef;
+  border-color:#8696c94f; border-left:3px solid var(--city); font-size:13px; }
+#district { text-transform:uppercase; color:var(--city); font:bold 12px var(--mono); letter-spacing:1px; }
+#districtScore { display:block; margin:5px 0; font-size:18px; font-variant-numeric:tabular-nums; }
+#cityBar { height:5px; background:#323651; border-radius:6px; overflow:hidden; margin:7px 0; }
+#cityBar i { display:block; height:100%; background:var(--city); transition:width .3s; }
+#cityStat { color:#dcdeed; }
+#survey { font-weight:bold; border-top:1px solid #ffffff22; margin-top:9px; padding-top:8px; }
+.coinfall #map { display:block; width:150px; border-color:#24253e; }
+.coinfall #map .north { display:none; }
+.coinfall #interact { border-color:#8b96bd; color:#ebe6ff; }
+.coinfall #guide { background:#11152a; }
+.coinfall #destination { color:#dfdef2; font-size:13px; }
+#cityGuide { font-variant-numeric:tabular-nums; }
+#cityGuide > div { padding:7px 10px; background:#ffffff08; border-left:2px solid var(--city); margin-bottom:6px; border-radius:6px; }
+#cityGuide strong { display:block; font-size:14px; color:var(--city); }
+#cityGuide span { white-space:pre-line; display:block; font-size:12px; color:#d7d9e9; }
+@media(max-width:740px), (max-height:560px) {
+  #cityTravel { padding:0 8px; font-size:12px; }
+  #cityTravel kbd { display:none; }
+  #cityHud { width:158px; font-size:10px; margin-top:9px; padding:9px; }
+  #district { font-size:10px; }
+  #districtScore { font-size:13px; }
+  #survey { margin-top:4px; padding-top:4px; }
+  .coinfall #map { width:96px; }
+}
+@media(max-width:480px) {
+  #cityTravel { position:absolute; right:0; top:46px; height:28px; }
+  body:not(.indoors):has(#cityTravel:not([hidden])) #map { margin-top:24px; }
+  .coinfall #performance { top:calc(var(--top) + 33px); }
+}
+@media(max-height:435px) {
+  .coinfall #map, .coinfall #cityStat { display:none; }
+}

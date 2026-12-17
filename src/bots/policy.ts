@@ -1,4 +1,5 @@
 import { regionAt, shelterAt } from '../core/islands.ts';
+import { coinfall } from '../core/coinfall.ts';
 import { motion } from '../core/motion.ts';
 import type { Action, Loot, Player, Point, State, Supply, Terrain } from '../core/types.ts';
 
@@ -9,18 +10,24 @@ const cell = 1_000;
 // Allow room for the player's radius and the axis-by-axis movement of one step.
 const clearance = 750;
 
+type Streets = Pick<Terrain,'layout'|'radius'|'reach'> & {
+  obstacles:readonly (Point & {width:number; depth:number})[];
+  halfDepth?:number;
+};
+
 class TrailMap {
-  private readonly terrain: Terrain;
+  private readonly terrain: Streets;
   private readonly width: number;
   private readonly open: Uint8Array;
 
-  constructor(terrain: Terrain) {
+  constructor(terrain: Streets) {
     if (!(terrain.radius > 0 && terrain.radius <= 192_000)) throw new RangeError('Unsupported map size');
     this.terrain = terrain;
     this.width = Math.floor(2 * terrain.radius / cell) + 1;
     this.open = new Uint8Array(this.width ** 2);
     for (let i = 0; i < this.open.length; i++) {
       const { x, z } = this.point(i);
+      if (terrain.halfDepth && (Math.abs(z)+clearance>=terrain.halfDepth || Math.abs(x)+clearance>=terrain.radius)) continue;
       const map = terrain.layout;
       if (map && (!regionAt(map, x - 1000, z) || !regionAt(map, x + 1000, z) ||
           !regionAt(map, x, z - 1000) || !regionAt(map, x, z + 1000))) continue;
@@ -107,6 +114,35 @@ type Trip = { goal: Point; pickup?: Loot; path: Point[] };
 
 export interface Policy {
   decide(state: State, selfId: string): Action | null;
+}
+
+export class Surveyor implements Policy {
+  private trails = new TrailMap({ radius:coinfall.halfWidth, halfDepth:coinfall.halfDepth,
+    obstacles:coinfall.blocks, reach:coinfall.scanRadius-750 });
+  private target?:typeof coinfall.wards[number];
+  private path:Point[]=[];
+
+  decide(state: State, selfId: string): Action | null {
+    const p=state.players.find(other=>other.id===selfId);
+    if (!p || p.wood===undefined || !p.grounded || p.harvesting || p.rollTicks) return null;
+    const remaining=coinfall.wards.filter(w=>!p.survey?.includes(w.id));
+    if (p.room?.id!==coinfall.id || !remaining.length) {
+      this.target=undefined;
+      if (p.room) return { type:'visit',destination:'street' };
+      return remaining.length ? { type:'visit',destination:coinfall.id } : null;
+    }
+    if (!this.target || !remaining.includes(this.target)) {
+      const nearest=remaining.sort((a,b)=>distance(a,p)-distance(b,p))[0];
+      this.target=nearest;
+      this.path=this.trails.route(p,nearest) ?? [];
+    }
+    while (this.path.length && distance(p,this.path.at(-1)!)<100) this.path.pop();
+    const visible=this.path.findIndex(point=>this.trails.clear(p,point));
+    if (visible>=0) this.path.length=visible+1;
+    const goal=this.path.at(-1) ?? this.target;
+    const scale=100/Math.max(distance(p,goal),motion.paces.run);
+    return { type:'move',pace:'run',dx:Math.round((goal.x-p.x)*scale),dz:Math.round((goal.z-p.z)*scale) };
+  }
 }
 
 export type Strategy = { priority: Supply[]; pace: 'run' | 'sprint' };

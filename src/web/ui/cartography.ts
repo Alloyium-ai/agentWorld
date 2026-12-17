@@ -1,4 +1,6 @@
 import { lounge } from '../../core/lounge.ts';
+import { coinfall } from '../../core/coinfall.ts';
+import { cityAtlas } from './coinfall.ts';
 import { chart } from './chart.ts';
 import type { Player, Point, State, Terrain } from '../../core/types.ts';
 import { bearing, colors, distance, type Route } from './navigation.ts';
@@ -173,7 +175,7 @@ function floorPlan(canvas: HTMLCanvasElement, state: State, player: Player, yaw:
   ctx.fillText('EXIT',0,145);
   ctx.fillRect(-21,lounge.exit.z*scale,42,7);
   for (const p of state.players) {
-    if (p.room && p.id !== player.id) circle(ctx,p.x*scale,p.z*scale,6,'#fff');
+    if (p.room?.id === lounge.id && p.id !== player.id) circle(ctx,p.x*scale,p.z*scale,6,'#fff');
   }
   ctx.translate(player.x*scale,player.z*scale);
   ctx.rotate(yaw);
@@ -200,6 +202,11 @@ export class Cartography {
     this.lastTick = state.tick;
     this.lastYaw = yaw;
     this.showingMap = expanded;
+    if (player.room?.id === coinfall.id) {
+      cityAtlas(this.radar,state,player,yaw,false);
+      if (expanded) cityAtlas(this.atlas,state,player,yaw,true);
+      return;
+    }
     if (player.room) {
       floorPlan(this.radar, state, player, yaw);
       if (expanded) floorPlan(this.atlas, state, player, yaw);

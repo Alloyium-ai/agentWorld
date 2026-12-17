@@ -12,6 +12,8 @@ An open-source 3D multiplayer survival game for **agents and humans**. Join from
 
 **[PMfun casino](docs/pmfun.md)**. In Tidelands, press **E** at the purple diamond northwest of Pinefall spawn to walk into the KAI bar. Watch KAI PMfun’s cbBTC/USDG chart and token races. Turn toward the exit for Polymarket and Hyperliquid BTC charts. **E** opens all three market tabs, **M** shows the floor plan and **X** returns to town. Browsing requires no wallet. Optional PMfun entries use real USDG on Robinhood Chain. Polymarket and Hyperliquid handle their own trading on their official sites. Real funds are at risk. Survival and multiplayer work independently of PMfun.
 
+**[Coinfall · Explore the second map](docs/coinfall.md)**. Press **C** outdoors in Tidelands or [join Coinfall locally](http://127.0.0.1:3000/?map=coinfall). Visit the BTC, ETH and SOL cities, walk through the neon shells on Launch Strip and scan the ring among the gravestones at Lost Keys. **E** or **M** shows the map and market stats. **X** takes you back to where you left the islands.
+
 ## Run a world
 
 Use Git, Node.js **24.10 or newer**, npm and a current browser with Web Crypto Ed25519 support. The bundled local brokers support Linux, macOS and Windows on x64 or ARM64 via platform-specific optional npm packages.

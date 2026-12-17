@@ -1,4 +1,5 @@
 import { archipelago, layout, regionAt } from './islands.ts';
+import { coinfall, onCoinfall } from './coinfall.ts';
 import { insideRoom } from './lounge.ts';
 import { terrain } from './map.ts';
 import type { Pace, Player } from './types.ts';
@@ -57,6 +58,7 @@ export function validDirection({ dx, dz }: Direction): boolean {
 }
 
 function canStand(p: Player, x: number, z: number) {
+  if (p.room?.id === coinfall.id) return onCoinfall(x,z,motion.playerRadius);
   return p.room ? insideRoom(x, z, motion.playerRadius) : walkable(x, z, p.y, p.wood !== undefined);
 }
 

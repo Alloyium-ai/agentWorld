@@ -72,13 +72,13 @@ export class Interior {
       camera.updateProjectionMatrix();
     }
     for (const [key, actor] of avatars) {
-      if (state.players.some(p => p.room && p.id === key)) continue;
+      if (state.players.some(p => p.room?.id === lounge.id && p.id === key)) continue;
       this.stage.remove(actor);
       avatars.delete(key);
       release(actor);
     }
     for (const p of state.players) {
-      if (!p.room) continue;
+      if (p.room?.id !== lounge.id) continue;
       let actor = avatars.get(p.id);
       if (!actor) {
         actor = new Avatar(p, contactShadow());

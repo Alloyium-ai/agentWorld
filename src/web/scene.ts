@@ -10,6 +10,9 @@ import type { Quality } from './art/resolution.ts';
 import { RasterView } from './art/raster.ts';
 import { Avatar, supplyCrate } from './art/actors.ts';
 import { Interior } from './art/interior.ts';
+import { CityScene } from './art/coinfall.ts';
+import { coinfall } from '../core/coinfall.ts';
+import type { Pulse } from '../markets/coinfall.ts';
 import type { Screens } from '../markets/contracts.ts';
 import { release, seeded } from './art/geometry.ts';
 import { contactShadow, ground, horizon, meadow, sky } from './art/landscape.ts';
@@ -40,7 +43,7 @@ export class WorldScene {
   private scale = 0;
   private cameraY = 0;
   private following?: Avatar;
-  private interior?: Interior;
+  private interior?: Interior | CityScene;
 
   constructor(canvas: HTMLCanvasElement, terrain: Terrain, choice: string) {
     const software = softwareRendering(choice);
@@ -140,13 +143,19 @@ export class WorldScene {
     if (changed) this.renderer.invalidate();
   }
 
-  render(state: State, selfId: string, yaw: number, pitch: number, dt: number, board?: Screens) {
-    const inside = !!state.players.find(p => p.id === selfId)?.room;
-    this.resize(dt, inside);
+  render(state: State, selfId: string, yaw: number, pitch: number, dt: number, board?: Screens, pulse?:Pulse) {
+    const room = state.players.find(p => p.id === selfId)?.room;
+    const city = room?.id === coinfall.id;
+    this.resize(dt, !!room && !city);
     this.time += dt;
-    if (inside) {
-      this.interior ??= new Interior(this.renderer);
-      this.interior.render(state, selfId, yaw, pitch, dt, this.time, board);
+    if (room) {
+      if (this.interior && city !== (this.interior instanceof CityScene)) {
+        this.interior.dispose();
+        this.interior = undefined;
+      }
+      this.interior ??= city ? new CityScene(this.renderer) : new Interior(this.renderer);
+      if (this.interior instanceof CityScene) this.interior.render(state,selfId,yaw,pitch,dt,this.time,pulse);
+      else this.interior.render(state, selfId, yaw, pitch, dt, this.time, board);
       return;
     }
     if (this.interior) {
